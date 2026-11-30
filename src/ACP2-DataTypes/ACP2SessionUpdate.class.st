@@ -9,16 +9,18 @@ Responsibility:
 Collaborators:
 - ACP2ClientConnection: creates me from the params of each session/update notification
 - ACP2ClientHandler: receives me in #sessionUpdate:
-- ACP2StateUpdate, ACP2ToolCallUpdate, ACP2TerminalUpdate, ACP2PlanUpdate, ACP2PlanRemoved, ACP2Notice,
-  ACP2CompactionUpdate, ACP2SubagentUpdate, ACP2SessionMessage: the typed views I return
+- ACP2StateUpdate, ACP2ToolCallUpdate, ACP2ToolCallContentChunk, ACP2TerminalUpdate, ACP2TerminalOutputChunk,
+  ACP2PlanUpdate, ACP2PlanRemoved, ACP2Notice, ACP2CompactionUpdate, ACP2SubagentUpdate, ACP2SessionMessage:
+  the typed views I return
 
 Public API:
 - sessionUpdate - the raw kind string
-- is* - kind tests (isAgentMessageChunk, isStateUpdate, isToolCallUpdate, isTerminalUpdate, isPlanUpdate,
-  isPlanRemoved, isNotice, isCompactionUpdate, isCompactionSummaryChunk, isReplayComplete, isSubagentUpdate,
-  isSessionMessage, isSessionMessageChunk, ...)
-- stateUpdate / toolCallUpdate / terminalUpdate / planUpdate / planRemoved / notice / compactionUpdate /
-  subagentUpdate / sessionMessage - typed view for the matching kind, nil for any other kind
+- is* - kind tests (isAgentMessageChunk, isAgentThought, isStateUpdate, isToolCallUpdate, isToolCallContentChunk,
+  isTerminalUpdate, isTerminalOutputChunk, isPlanUpdate, isPlanRemoved, isNotice, isCompactionUpdate,
+  isCompactionSummaryChunk, isReplayComplete, isSubagentUpdate, isSessionMessage, isSessionMessageChunk, ...)
+- stateUpdate / toolCallUpdate / toolCallContentChunk / terminalUpdate / terminalOutputChunk / planUpdate /
+  planRemoved / notice / compactionUpdate / subagentUpdate / sessionMessage - typed view for the matching kind,
+  nil for any other kind
 - content / messageId / compactionId - shared fields of chunk kinds (e.g. session_message_chunk, compaction_summary_chunk)
 - state / stopReason - shortcuts into a state_update
 
@@ -304,4 +306,36 @@ ACP2SessionUpdate >> terminalUpdate [
 ACP2SessionUpdate >> isTerminalUpdate [
 
 	^ self sessionUpdate = 'terminal_update'
+]
+
+{ #category : 'testing' }
+ACP2SessionUpdate >> isAgentThought [
+
+	^ self sessionUpdate = 'agent_thought'
+]
+
+{ #category : 'testing' }
+ACP2SessionUpdate >> isTerminalOutputChunk [
+
+	^ self sessionUpdate = 'terminal_output_chunk'
+]
+
+{ #category : 'testing' }
+ACP2SessionUpdate >> isToolCallContentChunk [
+
+	^ self sessionUpdate = 'tool_call_content_chunk'
+]
+
+{ #category : 'accessing' }
+ACP2SessionUpdate >> terminalOutputChunk [
+
+	self isTerminalOutputChunk ifFalse: [ ^ nil ].
+	^ ACP2TerminalOutputChunk fromDictionary: self rawValues
+]
+
+{ #category : 'accessing' }
+ACP2SessionUpdate >> toolCallContentChunk [
+
+	self isToolCallContentChunk ifFalse: [ ^ nil ].
+	^ ACP2ToolCallContentChunk fromDictionary: self rawValues
 ]
