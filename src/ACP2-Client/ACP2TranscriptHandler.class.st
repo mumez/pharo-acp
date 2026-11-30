@@ -2,10 +2,12 @@
 I am a minimal concrete ACP2ClientHandler that writes what the agent reports to the Transcript.
 
 Responsibility:
-- I write one header line per session/update (Session update [kind]: ) followed by indented details for the kinds I know:
+- I write one header line per session/update (Session update [kind]: ) followed by details for the kinds I know:
   agent messages, notice, compaction_update / compaction_summary_chunk, replay_complete, subagent_update,
   session_message / session_message_chunk, terminal_update / terminal_output_chunk, state_update,
   plan_update (items and markdown) and plan_removed
+- Detail lines are indented, except free-form bodies: an agent message's text and a markdown plan's content are
+  written flush-left as they are (a markdown plan's content follows its indented 'plan <id> (markdown...):' line)
 - I keep the session's plans by planId, so that a plan_removed for a planId I never saw is ignored (nothing is written)
 - I approve every permission request with the 'allow' option and log it
 
@@ -17,7 +19,7 @@ Collaborators:
 Public API:
 - sessionUpdate: / requestPermission: - the agent callbacks
 - transcript: - write to another stream (e.g. a WriteStream in tests) instead of Transcript
-- plans - the plans I know, as a Dictionary from planId to ACP2PlanUpdate
+- plans - a copy of the plans I know, as a Dictionary from planId to ACP2PlanUpdate
 
 Implementation Points:
 - Everything is written as plain text. Fields that the v2 spec defines as plain text (title, message, label, ...) and
@@ -84,8 +86,9 @@ ACP2TranscriptHandler >> isIgnored: aSessionUpdate [
 
 { #category : 'accessing' }
 ACP2TranscriptHandler >> plans [
+	"A copy, so that callers cannot change which plans I know."
 
-	^ plans
+	^ plans copy
 ]
 
 { #category : 'agent-callbacks' }
@@ -176,9 +179,12 @@ ACP2TranscriptHandler >> showPlanRemoved: aSessionUpdate [
 { #category : 'private - showing' }
 ACP2TranscriptHandler >> showPlanUpdate: aSessionUpdate [
 
+	"A plan_update without a plan (or without its required planId) gets only the header line."
+
 	| plan |
-	plan := aSessionUpdate planUpdate ifNil: [ ^ self ].
-	plan planId ifNotNil: [ :planId | plans at: planId put: plan ].
+	plan := aSessionUpdate planUpdate.
+	(plan isNil or: [ plan planId isNil ]) ifTrue: [ ^ self ].
+	plans at: plan planId put: plan.
 	plan isMarkdown ifTrue: [ ^ self showMarkdownPlan: plan ].
 	self showIndented: 'plan ' , (self stringOf: plan planId) , ' (' , (self stringOf: plan type) , '):'.
 	plan entries do: [ :entry |

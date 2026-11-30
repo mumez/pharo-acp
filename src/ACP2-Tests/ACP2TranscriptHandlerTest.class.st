@@ -163,6 +163,30 @@ ACP2TranscriptHandlerTest >> testPlanUpdateItems [
 ]
 
 { #category : 'tests' }
+ACP2TranscriptHandlerTest >> testPlanUpdateWithoutPlanShowsOnlyHeader [
+
+	self update: { ('sessionUpdate' -> 'plan_update') }.
+	self assert: self output equals: 'Session update [plan_update]: ' , String cr.
+	self assert: handler plans isEmpty
+]
+
+{ #category : 'tests' }
+ACP2TranscriptHandlerTest >> testPlansCannotBeChangedFromOutside [
+
+	self update: {
+			('sessionUpdate' -> 'plan_update').
+			('plan' -> {
+				 ('planId' -> 'p1').
+				 ('type' -> 'items').
+				 ('entries' -> #(  )) } asDictionary) }.
+	handler plans removeKey: 'p1'.
+	self update: {
+			('sessionUpdate' -> 'plan_removed').
+			('planId' -> 'p1') }.
+	self assert: (self output includesSubstring: 'plan p1 removed')
+]
+
+{ #category : 'tests' }
 ACP2TranscriptHandlerTest >> testPlanUpdateMarkdown [
 
 	self update: {
