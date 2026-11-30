@@ -2,7 +2,7 @@
 I represent a v2 terminal_output_chunk session update: a piece of output streamed from an agent-owned terminal.
 
 Responsibility:
-- I identify the terminal and expose the streamed output text
+- I identify the terminal and expose the streamed output bytes, still base64-encoded as on the wire
 
 Collaborators:
 - ACP2SessionUpdate: creates me via #terminalOutputChunk
@@ -10,10 +10,12 @@ Collaborators:
 
 Public API:
 - terminalId - the terminal the output comes from (always present)
-- data - the output text of this chunk
+- data - the output bytes of this chunk as a base64 string (not decoded)
 
 Implementation Points:
 - Each chunk appends to the terminal's output; keeping the accumulated output is left to the client
+- Each chunk's data is base64-encoded on its own, so decode chunk by chunk (e.g. data base64Decoded) before joining or displaying;
+  like ACP2TerminalUpdate >> outputData, I return the wire value as-is
 "
 Class {
 	#name : 'ACP2TerminalOutputChunk',

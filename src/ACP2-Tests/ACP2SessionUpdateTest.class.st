@@ -961,15 +961,13 @@ ACP2SessionUpdateTest >> testTerminalOutputChunk [
 	update := ACP2SessionUpdate fromDictionary: {
 		          ('sessionUpdate' -> 'terminal_output_chunk').
 		          ('terminalId' -> 'term-1').
-		          ('data' -> 'line 1
-') } asDictionary.
+		          ('data' -> 'bGluZSAxCg==') } asDictionary.
 	self assert: update isTerminalOutputChunk.
 	self deny: update isTerminalUpdate.
 	chunk := update terminalOutputChunk.
 	self assert: chunk class equals: ACP2TerminalOutputChunk.
 	self assert: chunk terminalId equals: 'term-1'.
-	self assert: chunk data equals: 'line 1
-'
+	self assert: chunk data equals: 'bGluZSAxCg=='
 ]
 
 { #category : 'tests' }
