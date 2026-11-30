@@ -853,3 +853,102 @@ ACP2SessionUpdateTest >> fullTerminalUpdate [
 			  ('capabilities' -> { ('cancel' -> Dictionary new) } asDictionary) }
 			  asDictionary
 ]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testPlanUpdateItems [
+
+	| update plan entries |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'plan_update').
+		          ('plan' -> {
+			           ('type' -> 'items').
+			           ('planId' -> 'plan-1').
+			           ('entries' -> {
+				            { ('content' -> 'Read the code'). ('priority' -> 'high'). ('status' -> 'completed') } asDictionary.
+				            { ('content' -> 'Write tests'). ('priority' -> 'medium'). ('status' -> 'pending') } asDictionary }) }
+			           asDictionary) } asDictionary.
+	self assert: update isPlanUpdate.
+	self deny: update isPlanRemoved.
+	plan := update planUpdate.
+	self assert: plan class equals: ACP2PlanUpdate.
+	self assert: plan type equals: 'items'.
+	self assert: plan planId equals: 'plan-1'.
+	self assert: plan isItems.
+	self deny: plan isMarkdown.
+	entries := plan entries.
+	self assert: entries size equals: 2.
+	self assert: entries first class equals: ACP2PlanEntry.
+	self assert: entries first content equals: 'Read the code'.
+	self assert: entries second status equals: 'pending'.
+	self assert: plan content isNil
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testPlanUpdateMarkdown [
+
+	| update plan |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'plan_update').
+		          ('plan' -> {
+			           ('type' -> 'markdown').
+			           ('planId' -> 'plan-1').
+			           ('content' -> '# Plan
+- [x] Read the code').
+			           ('path' -> '/work/PLAN.md') } asDictionary) } asDictionary.
+	plan := update planUpdate.
+	self assert: plan isMarkdown.
+	self deny: plan isItems.
+	self assert: plan planId equals: 'plan-1'.
+	self assert: plan content equals: '# Plan
+- [x] Read the code'.
+	self assert: plan path equals: '/work/PLAN.md'.
+	self assert: plan entries isEmpty
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testPlanUpdateMarkdownWithoutPath [
+
+	| plan |
+	plan := (ACP2SessionUpdate fromDictionary: {
+		         ('sessionUpdate' -> 'plan_update').
+		         ('plan' -> {
+			          ('type' -> 'markdown').
+			          ('planId' -> 'plan-1').
+			          ('content' -> 'Step 1') } asDictionary) } asDictionary) planUpdate.
+	self assert: plan path isNil
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testPlanRemoved [
+
+	| update removed |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'plan_removed').
+		          ('planId' -> 'plan-1') } asDictionary.
+	self assert: update isPlanRemoved.
+	self deny: update isPlanUpdate.
+	removed := update planRemoved.
+	self assert: removed class equals: ACP2PlanRemoved.
+	self assert: removed planId equals: 'plan-1'
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testPlanViewsAreNilForOtherKinds [
+
+	| update |
+	update := ACP2SessionUpdate fromDictionary:
+		          { ('sessionUpdate' -> 'agent_message_chunk') } asDictionary.
+	self assert: update planUpdate isNil.
+	self assert: update planRemoved isNil
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testV1PlanKindIsNotPlanUpdate [
+
+	| update |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'plan').
+		          ('entries' -> #()) } asDictionary.
+	self deny: update isPlanUpdate.
+	self assert: update planUpdate isNil
+]
