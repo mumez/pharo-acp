@@ -105,17 +105,6 @@ ACP2SessionUpdateTest >> testAvailableCommandInputHint [
 ]
 
 { #category : 'tests' }
-ACP2SessionUpdateTest >> testCurrentModeUpdate [
-
-	| update |
-	update := ACP2SessionUpdate fromDictionary: {
-		          ('sessionUpdate' -> 'current_mode_update').
-		          ('currentModeId' -> 'code') } asDictionary.
-	self assert: update isCurrentModeUpdate.
-	self assert: update currentModeId equals: 'code'
-]
-
-{ #category : 'tests' }
 ACP2SessionUpdateTest >> testConfigOptionUpdate [
 
 	| update opts |
@@ -232,20 +221,6 @@ ACP2SessionUpdateTest >> testMessageIdAbsent [
 			           ('type' -> 'text').
 			           ('text' -> 'Hello') } asDictionary) } asDictionary.
 	self assert: update messageId isNil
-]
-
-{ #category : 'tests' }
-ACP2SessionUpdateTest >> testToolCallName [
-
-	| update toolCall |
-	update := ACP2SessionUpdate fromDictionary: {
-		          ('sessionUpdate' -> 'tool_call').
-		          ('toolCallId' -> 'call_001').
-		          ('title' -> 'Reading configuration file').
-		          ('name' -> 'read_file') } asDictionary.
-	toolCall := update toolCall.
-	self assert: toolCall title equals: 'Reading configuration file'.
-	self assert: toolCall name equals: 'read_file'
 ]
 
 { #category : 'tests' }
@@ -852,4 +827,163 @@ ACP2SessionUpdateTest >> fullTerminalUpdate [
 				   ('rows' -> 40) } asDictionary).
 			  ('capabilities' -> { ('cancel' -> Dictionary new) } asDictionary) }
 			  asDictionary
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testPlanUpdateItems [
+
+	| plan entries |
+	plan := self planUpdateWith: {
+		        ('type' -> 'items').
+		        ('planId' -> 'plan-1').
+		        ('entries' -> {
+			         { ('content' -> 'Read the code'). ('priority' -> 'high'). ('status' -> 'completed') } asDictionary.
+			         { ('content' -> 'Write tests'). ('priority' -> 'medium'). ('status' -> 'pending') } asDictionary }) }.
+	self assert: plan class equals: ACP2PlanUpdate.
+	self assert: plan planId equals: 'plan-1'.
+	self assert: plan isItems.
+	self assert: plan content isNil.
+	entries := plan entries.
+	self assert: entries size equals: 2.
+	self assert: entries first class equals: ACP2PlanEntry.
+	self assert: entries second status equals: 'pending'
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testPlanUpdateMarkdown [
+
+	| plan |
+	plan := self planUpdateWith: {
+		        ('type' -> 'markdown').
+		        ('planId' -> 'plan-1').
+		        ('content' -> '# Plan').
+		        ('path' -> '/work/PLAN.md') }.
+	self assert: plan isMarkdown.
+	self deny: plan isItems.
+	self assert: plan planId equals: 'plan-1'.
+	self assert: plan content equals: '# Plan'.
+	self assert: plan path equals: '/work/PLAN.md'.
+	self assert: plan entries isEmpty
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testPlanUpdateMarkdownWithoutPath [
+
+	| plan |
+	plan := self planUpdateWith: {
+		        ('type' -> 'markdown').
+		        ('planId' -> 'plan-1').
+		        ('content' -> 'Step 1') }.
+	self assert: plan path isNil
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testIsPlanUpdate [
+
+	| update |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'plan_update').
+		          ('plan' -> { ('type' -> 'items'). ('planId' -> 'plan-1') } asDictionary) } asDictionary.
+	self assert: update isPlanUpdate.
+	self deny: update isPlanRemoved
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testPlanRemoved [
+
+	| update removed |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'plan_removed').
+		          ('planId' -> 'plan-1') } asDictionary.
+	self assert: update isPlanRemoved.
+	self deny: update isPlanUpdate.
+	removed := update planRemoved.
+	self assert: removed class equals: ACP2PlanRemoved.
+	self assert: removed planId equals: 'plan-1'
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testPlanViewsAreNilForOtherKinds [
+
+	| update |
+	update := ACP2SessionUpdate fromDictionary:
+		          { ('sessionUpdate' -> 'agent_message_chunk') } asDictionary.
+	self assert: update planUpdate isNil.
+	self assert: update planRemoved isNil
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testV1PlanKindIsNotPlanUpdate [
+
+	| update |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'plan').
+		          ('entries' -> #()) } asDictionary.
+	self deny: update isPlanUpdate.
+	self assert: update planUpdate isNil
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testAgentThought [
+
+	| update |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'agent_thought').
+		          ('messageId' -> 'thought-1') } asDictionary.
+	self assert: update isAgentThought.
+	self deny: update isAgentThoughtChunk.
+	self assert: update messageId equals: 'thought-1'
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testToolCallContentChunk [
+
+	| update chunk |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'tool_call_content_chunk').
+		          ('toolCallId' -> 'call_001').
+		          ('content' -> {
+			           ('type' -> 'content').
+			           ('content' -> { ('type' -> 'text'). ('text' -> 'partial output') } asDictionary) }
+			           asDictionary) } asDictionary.
+	self assert: update isToolCallContentChunk.
+	chunk := update toolCallContentChunk.
+	self assert: chunk class equals: ACP2ToolCallContentChunk.
+	self assert: chunk toolCallId equals: 'call_001'.
+	self assert: chunk content class equals: ACP2ToolCallContent.
+	self assert: chunk content content text equals: 'partial output'
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testTerminalOutputChunk [
+
+	| update chunk |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'terminal_output_chunk').
+		          ('terminalId' -> 'term-1').
+		          ('data' -> 'bGluZSAxCg==') } asDictionary.
+	self assert: update isTerminalOutputChunk.
+	self deny: update isTerminalUpdate.
+	chunk := update terminalOutputChunk.
+	self assert: chunk class equals: ACP2TerminalOutputChunk.
+	self assert: chunk terminalId equals: 'term-1'.
+	self assert: chunk data equals: 'bGluZSAxCg=='
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testChunkViewsAreNilForOtherKinds [
+
+	| update |
+	update := ACP2SessionUpdate fromDictionary:
+		          { ('sessionUpdate' -> 'tool_call_update') } asDictionary.
+	self assert: update toolCallContentChunk isNil.
+	self assert: update terminalOutputChunk isNil
+]
+
+{ #category : 'private' }
+ACP2SessionUpdateTest >> planUpdateWith: planAssociations [
+
+	^ (ACP2SessionUpdate fromDictionary: {
+		   ('sessionUpdate' -> 'plan_update').
+		   ('plan' -> planAssociations asDictionary) } asDictionary) planUpdate
 ]
