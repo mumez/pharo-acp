@@ -279,6 +279,10 @@ ACP2SessionUpdate >> isNotice [
 
 { #category : 'testing' }
 ACP2SessionUpdate >> isReplayComplete [
+	"The Agent sends replay_complete exactly once per session/resume with a replayFrom cursor,
+	after the replayed history and before the response, even for an empty replay; never when
+	replayFrom is omitted. A resume that ends without it and without a successful response
+	delivered a truncated replay."
 
 	^ self sessionUpdate = 'replay_complete'
 ]

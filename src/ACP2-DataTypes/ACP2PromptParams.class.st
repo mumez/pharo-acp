@@ -14,7 +14,12 @@ ACP2PromptParams >> idempotencyKey [
 
 { #category : 'accessing' }
 ACP2PromptParams >> idempotencyKey: aString [
-	"Send the same key (1 to 255 characters) on every attempt of the same submission."
+	"Send the same key (1 to 255 characters) on every attempt of the same submission.
+	A retry of a recorded insertion returns the original messageId without inserting another message.
+	The Agent recognizes the key while it retains the message (across connections and restarts), or,
+	for a live-only message, while the session stays active on a connection; a retry with a forgotten
+	key is a new submission. When a duplicate would matter and cannot be ruled out, do not retry
+	automatically."
 
 	self rawValues at: 'idempotencyKey' put: aString
 ]
