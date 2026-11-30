@@ -92,13 +92,6 @@ ACP2SessionUpdate >> planUpdate [
 ]
 
 { #category : 'accessing' }
-ACP2SessionUpdate >> toolCall [
-
-	self isToolCall ifFalse: [ ^ nil ].
-	^ ACP2ToolCall fromDictionary: self rawValues
-]
-
-{ #category : 'accessing' }
 ACP2SessionUpdate >> toolCallUpdate [
 
 	self isToolCallUpdate ifFalse: [ ^ nil ].
@@ -148,12 +141,6 @@ ACP2SessionUpdate >> isConfigOptionUpdate [
 ]
 
 { #category : 'testing' }
-ACP2SessionUpdate >> isCurrentModeUpdate [
-
-	^ self sessionUpdate = 'current_mode_update'
-]
-
-{ #category : 'testing' }
 ACP2SessionUpdate >> isPlanRemoved [
 
 	^ self sessionUpdate = 'plan_removed'
@@ -172,12 +159,6 @@ ACP2SessionUpdate >> isSessionInfoUpdate [
 ]
 
 { #category : 'testing' }
-ACP2SessionUpdate >> isToolCall [
-
-	^ self sessionUpdate = 'tool_call'
-]
-
-{ #category : 'testing' }
 ACP2SessionUpdate >> isToolCallUpdate [
 
 	^ self sessionUpdate = 'tool_call_update'
@@ -193,12 +174,6 @@ ACP2SessionUpdate >> isUsageUpdate [
 ACP2SessionUpdate >> isUserMessageChunk [
 
 	^ self sessionUpdate = 'user_message_chunk'
-]
-
-{ #category : 'accessing' }
-ACP2SessionUpdate >> currentModeId [
-
-	^ self rawValues at: 'currentModeId' ifAbsent: []
 ]
 
 { #category : 'accessing' }

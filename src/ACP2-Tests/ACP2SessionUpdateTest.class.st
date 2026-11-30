@@ -105,17 +105,6 @@ ACP2SessionUpdateTest >> testAvailableCommandInputHint [
 ]
 
 { #category : 'tests' }
-ACP2SessionUpdateTest >> testCurrentModeUpdate [
-
-	| update |
-	update := ACP2SessionUpdate fromDictionary: {
-		          ('sessionUpdate' -> 'current_mode_update').
-		          ('currentModeId' -> 'code') } asDictionary.
-	self assert: update isCurrentModeUpdate.
-	self assert: update currentModeId equals: 'code'
-]
-
-{ #category : 'tests' }
 ACP2SessionUpdateTest >> testConfigOptionUpdate [
 
 	| update opts |
@@ -232,20 +221,6 @@ ACP2SessionUpdateTest >> testMessageIdAbsent [
 			           ('type' -> 'text').
 			           ('text' -> 'Hello') } asDictionary) } asDictionary.
 	self assert: update messageId isNil
-]
-
-{ #category : 'tests' }
-ACP2SessionUpdateTest >> testToolCallName [
-
-	| update toolCall |
-	update := ACP2SessionUpdate fromDictionary: {
-		          ('sessionUpdate' -> 'tool_call').
-		          ('toolCallId' -> 'call_001').
-		          ('title' -> 'Reading configuration file').
-		          ('name' -> 'read_file') } asDictionary.
-	toolCall := update toolCall.
-	self assert: toolCall title equals: 'Reading configuration file'.
-	self assert: toolCall name equals: 'read_file'
 ]
 
 { #category : 'tests' }
