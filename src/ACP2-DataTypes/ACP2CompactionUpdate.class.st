@@ -21,6 +21,8 @@ Implementation Points:
   absent leaves the stored value unchanged, null clears it (for status, resets it to in_progress),
   and a value replaces it. A new compaction starts as in_progress
 - use hasStatus, or rawValues includesKey: for summary and error, to tell an absent field from a cleared one
+- status deliberately answers 'in_progress' for both a null reset and an explicit 'in_progress', since both
+  leave the stored status at in_progress; check (rawValues at: 'status') isNil if the wire-level difference matters
 "
 Class {
 	#name : 'ACP2CompactionUpdate',
