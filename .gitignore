@@ -9,3 +9,7 @@ openspec/
 .devin/
 .agents/
 .git/
+
+# PDS
+pds.json
+pharo-dev-spaces/
