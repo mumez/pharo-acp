@@ -301,6 +301,89 @@ ACP2ClientConnectionTest >> testBasicExchangeMimicsDualVersionAgent [
 ]
 
 { #category : 'tests' }
+ACP2ClientConnectionTest >> testStateUpdateRightAfterNewSessionResponseReachesHandler [
+	"v2.0.0-beta.4: an Agent whose new session is not idle MUST send the session's state_update
+	after the session/new response. The client must not drop it as an update for an unknown session.
+	The prompt response that follows is dispatched after the state_update, so the update has
+	reached the handler once prompt: returns."
+
+	| sem request sessionResult promptResult |
+	sem := Semaphore new.
+	connection startReadLoop.
+	[
+	sessionResult := clientConnection newSessionBy: [ :p | p cwd: '/tmp' ].
+	promptResult := clientConnection promptBy: [ :p |
+		p sessionId: sessionResult sessionId.
+		p textPrompt: 'Hello' ].
+	sem signal ] forkAt: Processor userBackgroundPriority.
+
+	request := agentTransport readMessage.
+	self assert: (request at: 'method') equals: 'session/new'.
+	agentTransport writeMessage: {
+			('jsonrpc' -> '2.0').
+			('id' -> (request at: 'id')).
+			('result' -> { ('sessionId' -> 'sess-001') } asDictionary) } asDictionary.
+	agentTransport writeMessage: {
+			('jsonrpc' -> '2.0').
+			('method' -> 'session/update').
+			('params' -> {
+				 ('sessionId' -> 'sess-001').
+				 ('update' -> {
+					  ('sessionUpdate' -> 'state_update').
+					  ('state' -> 'running') } asDictionary) } asDictionary) } asDictionary.
+
+	request := agentTransport readMessage.
+	self assert: (request at: 'method') equals: 'session/prompt'.
+	agentTransport writeMessage: {
+			('jsonrpc' -> '2.0').
+			('id' -> (request at: 'id')).
+			('result' -> { ('messageId' -> 'msg-001') } asDictionary) } asDictionary.
+
+	self assert: (sem waitTimeoutSeconds: 2) not.
+	self assert: promptResult messageId equals: 'msg-001'.
+	self assert: handler updates size equals: 1.
+	self assert: handler updates first isStateUpdate.
+	self assert: handler updates first stateUpdate isRunning
+]
+
+{ #category : 'tests' }
+ACP2ClientConnectionTest >> testPendingPromptReturnsAfterCloseSession [
+	"v2.0.0-beta.4: after session/close the Agent still answers session/prompt requests that were
+	pending. The caller blocked in prompt: must return with that response."
+
+	| promptDone closeDone promptRequest closeRequest promptResult |
+	promptDone := Semaphore new.
+	closeDone := Semaphore new.
+	connection startReadLoop.
+	[
+	promptResult := clientConnection promptBy: [ :p |
+		p sessionId: 'sess-001'.
+		p textPrompt: 'Hello' ].
+	promptDone signal ] forkAt: Processor userBackgroundPriority.
+	promptRequest := agentTransport readMessage.
+	self assert: (promptRequest at: 'method') equals: 'session/prompt'.
+
+	[
+	clientConnection closeSessionBy: [ :p | p sessionId: 'sess-001' ].
+	closeDone signal ] forkAt: Processor userBackgroundPriority.
+	closeRequest := agentTransport readMessage.
+	self assert: (closeRequest at: 'method') equals: 'session/close'.
+
+	agentTransport writeMessage: {
+			('jsonrpc' -> '2.0').
+			('id' -> (closeRequest at: 'id')).
+			('result' -> Dictionary new) } asDictionary.
+	self assert: (closeDone waitTimeoutSeconds: 2) not.
+
+	agentTransport writeMessage: {
+			('jsonrpc' -> '2.0').
+			('id' -> (promptRequest at: 'id')).
+			('result' -> { ('messageId' -> 'msg-001') } asDictionary) } asDictionary.
+	self assert: (promptDone waitTimeoutSeconds: 2) not.
+	self assert: promptResult messageId equals: 'msg-001'
+]
+
+{ #category : 'tests' }
 ACP2ClientConnectionTest >> testCancelSendsNotificationWithoutWaitingForResponse [
 
 	| notification |
