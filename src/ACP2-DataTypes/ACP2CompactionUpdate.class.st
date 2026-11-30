@@ -10,14 +10,17 @@ Collaborators:
 
 Public API:
 - compactionId - the compaction this update belongs to
-- status - the raw status string
+- hasStatus - whether this update carries status (an omitted status leaves the stored one unchanged)
+- status - the status this update sets: the raw string, 'in_progress' for an explicit null (a reset), nil when omitted
 - isInProgress / isCompleted / isFailed / isCancelled - status tests
 - summary - the summary content blocks (empty when absent, null, or [])
 - error - the failure description, or nil
 
 Implementation Points:
-- summary and error follow patch semantics on the wire (absent leaves the stored value unchanged);
-  use rawValues includesKey: to tell an absent field from a cleared one
+- Only compactionId is required. status, summary, and error follow patch semantics on the wire:
+  absent leaves the stored value unchanged, null clears it (for status, resets it to in_progress),
+  and a value replaces it. A new compaction starts as in_progress
+- use hasStatus, or rawValues includesKey: for summary and error, to tell an absent field from a cleared one
 "
 Class {
 	#name : 'ACP2CompactionUpdate',
@@ -36,6 +39,12 @@ ACP2CompactionUpdate >> compactionId [
 ACP2CompactionUpdate >> error [
 
 	^ self rawValues at: 'error' ifAbsent: [ nil ]
+]
+
+{ #category : 'testing' }
+ACP2CompactionUpdate >> hasStatus [
+
+	^ self rawValues includesKey: 'status'
 ]
 
 { #category : 'testing' }
@@ -64,8 +73,13 @@ ACP2CompactionUpdate >> isInProgress [
 
 { #category : 'accessing' }
 ACP2CompactionUpdate >> status [
+	"Answer the status this update sets, or nil when it leaves the status unchanged.
+	An explicit null resets the status to in_progress."
 
-	^ self rawValues at: 'status' ifAbsent: [ nil ]
+	^ self rawValues
+		  at: 'status'
+		  ifPresent: [ :status | status ifNil: [ 'in_progress' ] ]
+		  ifAbsent: [ nil ]
 ]
 
 { #category : 'accessing' }
