@@ -43,6 +43,8 @@ Implementation Points:
 - Handler registration happens at creation time via #registerHandlers
 - Incoming session/update notifications are recorded in the state of their params' sessionId, then their 'update' payload is wrapped as ACP2SessionUpdate and passed to the handler
 - The state mutex is never held across a request send; a cancel check and its send are therefore not atomic, and the agent may still answer -32602
+- The gate fails closed: nothing is cancellable until a tool_call_update / terminal_update advertising cancel arrives, because session/new and session/resume responses carry no tool call or terminal state. Right after a resume, cancelling an item that is still running is rejected until the agent reports it again
+- A cancel without sessionId or without the item id is rejected with its own message ('Tool call cancel requires sessionId', ...), apart from an item that does not advertise cancel
 - A cancel rejected by my gate and an agent's own -32602 answer both signal ACP2RequestError with isInvalidParams (like the systemPrompt checks); the error alone does not tell whether the request was sent
 "
 Class {
@@ -473,12 +475,24 @@ ACP2ClientConnection >> ensureCancellable: aParamsDictionary idKey: aKey label: 
 	| id sessionId |
 	id := aParamsDictionary at: aKey ifAbsent: [ nil ].
 	sessionId := aParamsDictionary at: 'sessionId' ifAbsent: [ nil ].
+	sessionId ifNil: [ ^ self signalCancelOf: aString requires: 'sessionId' ].
+	id ifNil: [ ^ self signalCancelOf: aString requires: aKey ].
 	(aBlock value: id value: sessionId) ifTrue: [ ^ self ].
 	(ACP2RequestError invalidParams:
 		 ('{1} does not advertise cancel: {2} in session {3}' format: {
 				  aString.
 				  id printString.
 				  sessionId printString })) signal
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> signalCancelOf: aLabel requires: aKey [
+	"A missing params field is reported apart from an item that does not advertise cancel."
+
+	^ (ACP2RequestError invalidParams:
+		   ('{1} cancel requires {2}' format: {
+				    aLabel.
+				    aKey })) signal
 ]
 
 { #category : 'private' }

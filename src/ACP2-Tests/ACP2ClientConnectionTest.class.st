@@ -1253,19 +1253,27 @@ ACP2ClientConnectionTest >> testCancelWithMissingIdsIsRejectedWithoutSending [
 	self
 		should: [ clientConnection cancelToolCall: { ('sessionId' -> 'sess-001') } asDictionary ]
 		raise: ACP2RequestError
-		withExceptionDo: [ :e | self assert: e isInvalidParams ].
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Tool call cancel requires toolCallId' ].
 	self
 		should: [ clientConnection cancelToolCall: { ('toolCallId' -> 'call_001') } asDictionary ]
 		raise: ACP2RequestError
-		withExceptionDo: [ :e | self assert: e isInvalidParams ].
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Tool call cancel requires sessionId' ].
 	self
 		should: [ clientConnection cancelTerminal: { ('sessionId' -> 'sess-001') } asDictionary ]
 		raise: ACP2RequestError
-		withExceptionDo: [ :e | self assert: e isInvalidParams ].
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Terminal cancel requires terminalId' ].
 	self
 		should: [ clientConnection cancelTerminal: { ('terminalId' -> 'dev') } asDictionary ]
 		raise: ACP2RequestError
-		withExceptionDo: [ :e | self assert: e isInvalidParams ].
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Terminal cancel requires sessionId' ].
 	self assertNothingSentByGate
 ]
 
