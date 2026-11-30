@@ -545,6 +545,47 @@ ACP2SessionUpdateTest >> testCompactionUpdateStatuses [
 ]
 
 { #category : 'tests - new kinds' }
+ACP2SessionUpdateTest >> testCompactionUpdateStatusOmittedLeavesItUnchanged [
+	"v2.0.0-beta.4: only compactionId is required; an omitted status means unchanged."
+
+	| compaction |
+	compaction := (ACP2SessionUpdate fromDictionary: {
+		               ('sessionUpdate' -> 'compaction_update').
+		               ('compactionId' -> 'cmp-1') } asDictionary) compactionUpdate.
+	self assert: compaction compactionId equals: 'cmp-1'.
+	self deny: compaction hasStatus.
+	self assert: compaction status isNil.
+	self deny: compaction isInProgress.
+	self deny: compaction isCompleted
+]
+
+{ #category : 'tests - new kinds' }
+ACP2SessionUpdateTest >> testCompactionUpdateStatusNullResetsToInProgress [
+	"v2.0.0-beta.4: a null status resets the stored status to in_progress.
+	Decoded from JSON text to check that the transport's parser keeps the null key."
+
+	| compaction |
+	compaction := (ACP2SessionUpdate fromDictionary: (STONJSON fromString:
+		               '{"sessionUpdate":"compaction_update","compactionId":"cmp-1","status":null}'))
+		              compactionUpdate.
+	self assert: compaction hasStatus.
+	self assert: compaction status equals: 'in_progress'.
+	self assert: compaction isInProgress
+]
+
+{ #category : 'tests - new kinds' }
+ACP2SessionUpdateTest >> testCompactionUpdateStatusGivenHasStatus [
+
+	| compaction |
+	compaction := (ACP2SessionUpdate fromDictionary: {
+		               ('sessionUpdate' -> 'compaction_update').
+		               ('compactionId' -> 'cmp-1').
+		               ('status' -> 'completed') } asDictionary) compactionUpdate.
+	self assert: compaction hasStatus.
+	self assert: compaction status equals: 'completed'
+]
+
+{ #category : 'tests - new kinds' }
 ACP2SessionUpdateTest >> testCompactionSummaryChunk [
 
 	| update |

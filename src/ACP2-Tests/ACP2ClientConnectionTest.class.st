@@ -301,6 +301,47 @@ ACP2ClientConnectionTest >> testBasicExchangeMimicsDualVersionAgent [
 ]
 
 { #category : 'tests' }
+ACP2ClientConnectionTest >> testStateUpdateRightAfterNewSessionResponseReachesHandler [
+	"v2.0.0-beta.4: an Agent whose new session is not idle MUST send the session's state_update
+	after the session/new response. The client must not drop it as an update for an unknown session.
+	The prompt response that follows is dispatched after the state_update, so the update has
+	reached the handler once prompt: returns."
+
+	| done promptResult |
+	done := Semaphore new.
+	connection startReadLoop.
+	[
+	clientConnection newSessionBy: [ :p | p cwd: '/tmp' ].
+	promptResult := self promptInSession: 'sess-001'.
+	done signal ] forkAt: Processor userBackgroundPriority.
+	self respondTo: self agentReadMessage withResult: { ('sessionId' -> 'sess-001') } asDictionary.
+	self agentNotifySession: 'sess-001' update: { ('sessionUpdate' -> 'state_update'). ('state' -> 'running') } asDictionary.
+	self respondTo: self agentReadMessage withResult: { ('messageId' -> 'msg-001') } asDictionary.
+	self deny: (done waitTimeoutSeconds: 2).
+	self assert: promptResult messageId equals: 'msg-001'.
+	self assert: (handler updates collect: [ :each | each stateUpdate state ]) asArray equals: #( 'running' )
+]
+
+{ #category : 'tests' }
+ACP2ClientConnectionTest >> testPendingPromptReturnsAfterCloseSession [
+	"v2.0.0-beta.4: after session/close the Agent still answers session/prompt requests that were
+	pending. The caller blocked in prompt: must return with that response."
+
+	| promptDone closeDone promptRequest promptResult |
+	promptDone := Semaphore new.
+	closeDone := Semaphore new.
+	connection startReadLoop.
+	[ promptResult := self promptInSession: 'sess-001'. promptDone signal ] forkAt: Processor userBackgroundPriority.
+	promptRequest := self agentReadMessage.
+	[ clientConnection closeSessionBy: [ :p | p sessionId: 'sess-001' ]. closeDone signal ] forkAt: Processor userBackgroundPriority.
+	self respondEmptyResultTo: self agentReadMessage.
+	self deny: (closeDone waitTimeoutSeconds: 2).
+	self respondTo: promptRequest withResult: { ('messageId' -> 'msg-001') } asDictionary.
+	self deny: (promptDone waitTimeoutSeconds: 2).
+	self assert: promptResult messageId equals: 'msg-001'
+]
+
+{ #category : 'tests' }
 ACP2ClientConnectionTest >> testCancelSendsNotificationWithoutWaitingForResponse [
 
 	| notification |
@@ -539,6 +580,25 @@ ACP2ClientConnectionTest >> autoApproveConfigOptionsResult [
 		     ('name' -> 'Auto Approve').
 		     ('type' -> 'boolean').
 		     ('currentValue' -> true) } asDictionary }) } asDictionary
+]
+
+{ #category : 'private' }
+ACP2ClientConnectionTest >> agentNotifySession: aSessionId update: anUpdateDictionary [
+
+	agentTransport writeMessage: {
+			('jsonrpc' -> '2.0').
+			('method' -> 'session/update').
+			('params' -> {
+				 ('sessionId' -> aSessionId).
+				 ('update' -> anUpdateDictionary) } asDictionary) } asDictionary
+]
+
+{ #category : 'private' }
+ACP2ClientConnectionTest >> promptInSession: aSessionId [
+
+	^ clientConnection promptBy: [ :p |
+		  p sessionId: aSessionId.
+		  p textPrompt: 'Hello' ]
 ]
 
 { #category : 'private' }
