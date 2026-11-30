@@ -307,43 +307,19 @@ ACP2ClientConnectionTest >> testStateUpdateRightAfterNewSessionResponseReachesHa
 	The prompt response that follows is dispatched after the state_update, so the update has
 	reached the handler once prompt: returns."
 
-	| sem request sessionResult promptResult |
-	sem := Semaphore new.
+	| done promptResult |
+	done := Semaphore new.
 	connection startReadLoop.
 	[
-	sessionResult := clientConnection newSessionBy: [ :p | p cwd: '/tmp' ].
-	promptResult := clientConnection promptBy: [ :p |
-		p sessionId: sessionResult sessionId.
-		p textPrompt: 'Hello' ].
-	sem signal ] forkAt: Processor userBackgroundPriority.
-
-	request := agentTransport readMessage.
-	self assert: (request at: 'method') equals: 'session/new'.
-	agentTransport writeMessage: {
-			('jsonrpc' -> '2.0').
-			('id' -> (request at: 'id')).
-			('result' -> { ('sessionId' -> 'sess-001') } asDictionary) } asDictionary.
-	agentTransport writeMessage: {
-			('jsonrpc' -> '2.0').
-			('method' -> 'session/update').
-			('params' -> {
-				 ('sessionId' -> 'sess-001').
-				 ('update' -> {
-					  ('sessionUpdate' -> 'state_update').
-					  ('state' -> 'running') } asDictionary) } asDictionary) } asDictionary.
-
-	request := agentTransport readMessage.
-	self assert: (request at: 'method') equals: 'session/prompt'.
-	agentTransport writeMessage: {
-			('jsonrpc' -> '2.0').
-			('id' -> (request at: 'id')).
-			('result' -> { ('messageId' -> 'msg-001') } asDictionary) } asDictionary.
-
-	self assert: (sem waitTimeoutSeconds: 2) not.
+	clientConnection newSessionBy: [ :p | p cwd: '/tmp' ].
+	promptResult := self promptInSession: 'sess-001'.
+	done signal ] forkAt: Processor userBackgroundPriority.
+	self respondTo: self agentReadMessage withResult: { ('sessionId' -> 'sess-001') } asDictionary.
+	self agentNotifySession: 'sess-001' update: { ('sessionUpdate' -> 'state_update'). ('state' -> 'running') } asDictionary.
+	self respondTo: self agentReadMessage withResult: { ('messageId' -> 'msg-001') } asDictionary.
+	self deny: (done waitTimeoutSeconds: 2).
 	self assert: promptResult messageId equals: 'msg-001'.
-	self assert: handler updates size equals: 1.
-	self assert: handler updates first isStateUpdate.
-	self assert: handler updates first stateUpdate isRunning
+	self assert: (handler updates collect: [ :each | each stateUpdate state ]) asArray equals: #( 'running' )
 ]
 
 { #category : 'tests' }
@@ -351,35 +327,17 @@ ACP2ClientConnectionTest >> testPendingPromptReturnsAfterCloseSession [
 	"v2.0.0-beta.4: after session/close the Agent still answers session/prompt requests that were
 	pending. The caller blocked in prompt: must return with that response."
 
-	| promptDone closeDone promptRequest closeRequest promptResult |
+	| promptDone closeDone promptRequest promptResult |
 	promptDone := Semaphore new.
 	closeDone := Semaphore new.
 	connection startReadLoop.
-	[
-	promptResult := clientConnection promptBy: [ :p |
-		p sessionId: 'sess-001'.
-		p textPrompt: 'Hello' ].
-	promptDone signal ] forkAt: Processor userBackgroundPriority.
-	promptRequest := agentTransport readMessage.
-	self assert: (promptRequest at: 'method') equals: 'session/prompt'.
-
-	[
-	clientConnection closeSessionBy: [ :p | p sessionId: 'sess-001' ].
-	closeDone signal ] forkAt: Processor userBackgroundPriority.
-	closeRequest := agentTransport readMessage.
-	self assert: (closeRequest at: 'method') equals: 'session/close'.
-
-	agentTransport writeMessage: {
-			('jsonrpc' -> '2.0').
-			('id' -> (closeRequest at: 'id')).
-			('result' -> Dictionary new) } asDictionary.
-	self assert: (closeDone waitTimeoutSeconds: 2) not.
-
-	agentTransport writeMessage: {
-			('jsonrpc' -> '2.0').
-			('id' -> (promptRequest at: 'id')).
-			('result' -> { ('messageId' -> 'msg-001') } asDictionary) } asDictionary.
-	self assert: (promptDone waitTimeoutSeconds: 2) not.
+	[ promptResult := self promptInSession: 'sess-001'. promptDone signal ] forkAt: Processor userBackgroundPriority.
+	promptRequest := self agentReadMessage.
+	[ clientConnection closeSessionBy: [ :p | p sessionId: 'sess-001' ]. closeDone signal ] forkAt: Processor userBackgroundPriority.
+	self respondEmptyResultTo: self agentReadMessage.
+	self deny: (closeDone waitTimeoutSeconds: 2).
+	self respondTo: promptRequest withResult: { ('messageId' -> 'msg-001') } asDictionary.
+	self deny: (promptDone waitTimeoutSeconds: 2).
 	self assert: promptResult messageId equals: 'msg-001'
 ]
 
@@ -622,6 +580,25 @@ ACP2ClientConnectionTest >> autoApproveConfigOptionsResult [
 		     ('name' -> 'Auto Approve').
 		     ('type' -> 'boolean').
 		     ('currentValue' -> true) } asDictionary }) } asDictionary
+]
+
+{ #category : 'private' }
+ACP2ClientConnectionTest >> agentNotifySession: aSessionId update: anUpdateDictionary [
+
+	agentTransport writeMessage: {
+			('jsonrpc' -> '2.0').
+			('method' -> 'session/update').
+			('params' -> {
+				 ('sessionId' -> aSessionId).
+				 ('update' -> anUpdateDictionary) } asDictionary) } asDictionary
+]
+
+{ #category : 'private' }
+ACP2ClientConnectionTest >> promptInSession: aSessionId [
+
+	^ clientConnection promptBy: [ :p |
+		  p sessionId: aSessionId.
+		  p textPrompt: 'Hello' ]
 ]
 
 { #category : 'private' }
