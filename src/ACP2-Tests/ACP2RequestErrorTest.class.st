@@ -35,6 +35,16 @@ ACP2RequestErrorTest >> testIsMethodNotFound [
 ]
 
 { #category : 'tests' }
+ACP2RequestErrorTest >> testIsInvalidParams [
+
+	self assert: (ACP2RequestError invalidParams: 'x') isInvalidParams.
+	self deny: (ACP2RequestError methodNotFound: 'm') isInvalidParams.
+	self assert: (self errorFromRpcError: {
+				 ('code' -> -32602).
+				 ('message' -> 'already final') } asDictionary) isInvalidParams
+]
+
+{ #category : 'tests' }
 ACP2RequestErrorTest >> testOtherErrorsHaveNoTypedData [
 
 	| error |

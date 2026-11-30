@@ -21,7 +21,9 @@ Public API and Key Messages:
 - #cancel: / #cancelBy: - cancel the current prompt
 - #setConfigOption: / #setConfigOptionBy: - change a session config option
 - #login: / #loginBy: - authenticate with an advertised auth method
-- #cancelToolCall: / #cancelToolCallBy: / #cancelTerminal: / #cancelTerminalBy: - cancel one tool call or terminal (best-effort; no client-side capabilities.cancel check)
+- #cancelToolCall: / #cancelToolCallBy: / #cancelTerminal: / #cancelTerminalBy: - cancel one tool call or terminal; rejected with ACP2RequestError (invalidParams) before sending unless it currently advertises capabilities.cancel
+- #canCancelToolCall:inSession: / #canCancelTerminal:inSession: / #canCancelSubagent:inSession: - whether an item currently advertises capabilities.cancel (e.g. to enable a Cancel button); false before #connect
+- #subagentCapabilitiesAt:inSession: - the latest capabilities of a subagent, or nil (also before #connect)
 - #agentCommand:arguments: - configure the agent executable and its arguments
 - #workingDirectory: - set the agent working directory
 - #environmentAt:put: - add environment variables for the subprocess
@@ -302,4 +304,35 @@ ACP2Client >> transport: anObject [
 ACP2Client >> workingDirectory: aString [
 
 	self processLauncher workingDirectory: aString
+]
+
+{ #category : 'testing' }
+ACP2Client >> canCancelSubagent: aChildSessionId inSession: aSessionId [
+
+	^ self clientConnection
+		  ifNil: [ false ]
+		  ifNotNil: [ :c | c canCancelSubagent: aChildSessionId inSession: aSessionId ]
+]
+
+{ #category : 'testing' }
+ACP2Client >> canCancelTerminal: aTerminalId inSession: aSessionId [
+
+	^ self clientConnection
+		  ifNil: [ false ]
+		  ifNotNil: [ :c | c canCancelTerminal: aTerminalId inSession: aSessionId ]
+]
+
+{ #category : 'testing' }
+ACP2Client >> canCancelToolCall: aToolCallId inSession: aSessionId [
+
+	^ self clientConnection
+		  ifNil: [ false ]
+		  ifNotNil: [ :c | c canCancelToolCall: aToolCallId inSession: aSessionId ]
+]
+
+{ #category : 'accessing' }
+ACP2Client >> subagentCapabilitiesAt: aChildSessionId inSession: aSessionId [
+
+	^ self clientConnection ifNotNil: [ :c |
+		  c subagentCapabilitiesAt: aChildSessionId inSession: aSessionId ]
 ]

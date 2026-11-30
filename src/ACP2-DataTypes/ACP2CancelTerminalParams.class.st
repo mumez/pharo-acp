@@ -10,7 +10,7 @@ Collaborators:
 - ACP2SessionIdParams: my superclass
 
 Public API:
-- terminalId / terminalId: - the terminal to stop; it should currently advertise capabilities.cancel in its terminal_update (not checked by the client)
+- terminalId / terminalId: - the terminal to stop; it must currently advertise capabilities.cancel in its terminal_update, which ACP2ClientConnection checks before sending (see ACP2TerminalUpdate>>isCancellable)
 "
 Class {
 	#name : 'ACP2CancelTerminalParams',

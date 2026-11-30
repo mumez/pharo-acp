@@ -657,6 +657,7 @@ ACP2ClientConnectionTest >> testCancelToolCallBySendsCorrectRequest [
 	| request sem |
 	sem := Semaphore new.
 	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
 	[
 	clientConnection cancelToolCallBy: [ :p |
 		p sessionId: 'sess-001'.
@@ -677,6 +678,7 @@ ACP2ClientConnectionTest >> testCancelTerminalBySendsCorrectRequest [
 	| request sem |
 	sem := Semaphore new.
 	connection startReadLoop.
+	self advertiseCancelForTerminal: 'dev' inSession: 'sess-001'.
 	[
 	clientConnection cancelTerminalBy: [ :p |
 		p sessionId: 'sess-001'.
@@ -689,4 +691,632 @@ ACP2ClientConnectionTest >> testCancelTerminalBySendsCorrectRequest [
 	self assert: (request includesKey: 'id').
 	self respondEmptyResultTo: request.
 	sem wait
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> advertiseCancelForTerminal: aTerminalId inSession: aSessionId [
+
+	self
+		agentNotifySessionAndWait: aSessionId
+		update: (self terminalUpdate: aTerminalId capabilities: self cancelCapability)
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> advertiseCancelForToolCall: aToolCallId inSession: aSessionId [
+
+	self
+		agentNotifySessionAndWait: aSessionId
+		update: (self toolCallUpdate: aToolCallId capabilities: self cancelCapability)
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> agentNotifySessionAndWait: aSessionId update: anUpdateDictionary [
+
+	self agentNotifySession: aSessionId update: anUpdateDictionary.
+	(handler updateReceived waitTimeoutSeconds: 2) ifTrue: [
+		self fail: 'Session update not delivered within 2 seconds' ]
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> assertNothingSentByGate [
+	"A notification sent now is the next message only if the rejected call wrote nothing."
+
+	clientConnection cancelBy: [ :p | p sessionId: 'sess-001' ].
+	self assert: (self agentReadMessage at: 'method') equals: 'session/cancel'
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> cancelCapability [
+
+	^ { ('cancel' -> Dictionary new) } asDictionary
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> respondTo: aRequest withError: anErrorDictionary [
+
+	agentTransport writeMessage: {
+			('jsonrpc' -> '2.0').
+			('id' -> (aRequest at: 'id')).
+			('error' -> anErrorDictionary) } asDictionary
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> sessionNotFoundError [
+
+	^ {
+		  ('code' -> -32002).
+		  ('message' -> 'Session not found').
+		  ('data' -> { ('sessionId' -> 'sess-001') } asDictionary) } asDictionary
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> terminalUpdate: aTerminalId capabilities: aCapabilitiesOrNil [
+
+	^ {
+		  ('sessionUpdate' -> 'terminal_update').
+		  ('terminalId' -> aTerminalId).
+		  ('capabilities' -> aCapabilitiesOrNil) } asDictionary
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> terminalUpdateWithoutCapabilities: aTerminalId [
+
+	^ {
+		  ('sessionUpdate' -> 'terminal_update').
+		  ('terminalId' -> aTerminalId).
+		  ('exitStatus' -> { ('exitCode' -> 0) } asDictionary) } asDictionary
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> toolCallUpdate: aToolCallId capabilities: aCapabilitiesOrNil [
+
+	^ {
+		  ('sessionUpdate' -> 'tool_call_update').
+		  ('toolCallId' -> aToolCallId).
+		  ('capabilities' -> aCapabilitiesOrNil) } asDictionary
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> toolCallUpdateWithoutCapabilities: aToolCallId [
+
+	^ {
+		  ('sessionUpdate' -> 'tool_call_update').
+		  ('toolCallId' -> aToolCallId).
+		  ('status' -> 'completed') } asDictionary
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testAgentInvalidParamsAfterAcceptedGateIsSignalled [
+
+	| request sem error |
+	sem := Semaphore new.
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	[
+	[
+	clientConnection cancelToolCallBy: [ :p |
+		p sessionId: 'sess-001'.
+		p toolCallId: 'call_001' ] ]
+		on: ACP2RequestError
+		do: [ :e | error := e ].
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := self agentReadMessage.
+	self assert: (request at: 'method') equals: 'tool_call/cancel'.
+	self respondTo: request withError: {
+			('code' -> -32602).
+			('message' -> 'already final') } asDictionary.
+	self deny: (sem waitTimeoutSeconds: 2).
+	self assert: error notNil.
+	self assert: error isInvalidParams
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelTerminalAfterCancelWithdrawnIsRejected [
+
+	connection startReadLoop.
+	self advertiseCancelForTerminal: 'dev' inSession: 'sess-001'.
+	self agentNotifySessionAndWait: 'sess-001' update: (self terminalUpdate: 'dev' capabilities: nil).
+	self
+		should: [
+			clientConnection cancelTerminalBy: [ :p |
+				p sessionId: 'sess-001'.
+				p terminalId: 'dev' ] ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e | self assert: e isInvalidParams ].
+	self assertNothingSentByGate
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelTerminalOfUnknownTerminalIsRejectedWithoutSending [
+
+	self
+		should: [
+			clientConnection cancelTerminalBy: [ :p |
+				p sessionId: 'sess-001'.
+				p terminalId: 'dev' ] ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Terminal does not advertise cancel: ''dev'' in session ''sess-001''' ].
+	self assertNothingSentByGate
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelTerminalWithRawDictionaryIsRejectedWithoutSending [
+
+	self
+		should: [
+			clientConnection cancelTerminal: {
+					('sessionId' -> 'sess-001').
+					('terminalId' -> 'dev') } asDictionary ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: (e messageText includesSubstring: 'dev') ].
+	self assertNothingSentByGate
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelTerminalWithRawDictionarySendsRequestWhenAdvertised [
+
+	| request sem |
+	sem := Semaphore new.
+	connection startReadLoop.
+	self advertiseCancelForTerminal: 'dev' inSession: 'sess-001'.
+	[
+	clientConnection cancelTerminal: {
+			('sessionId' -> 'sess-001').
+			('terminalId' -> 'dev') } asDictionary.
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := self agentReadMessage.
+	self assert: (request at: 'method') equals: 'terminal/cancel'.
+	self assert: ((request at: 'params') at: 'terminalId') equals: 'dev'.
+	self respondEmptyResultTo: request.
+	self deny: (sem waitTimeoutSeconds: 2)
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelToolCallAfterCancelWithdrawnIsRejected [
+
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	self
+		agentNotifySessionAndWait: 'sess-001'
+		update: (self toolCallUpdate: 'call_001' capabilities: nil).
+	self
+		should: [
+			clientConnection cancelToolCallBy: [ :p |
+				p sessionId: 'sess-001'.
+				p toolCallId: 'call_001' ] ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e | self assert: e isInvalidParams ].
+	self assertNothingSentByGate
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelToolCallInOtherSessionIsRejected [
+
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	self
+		should: [
+			clientConnection cancelToolCallBy: [ :p |
+				p sessionId: 'sess-002'.
+				p toolCallId: 'call_001' ] ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: (e messageText includesSubstring: 'sess-002') ].
+	self assertNothingSentByGate
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelToolCallOfUnknownToolCallIsRejectedWithoutSending [
+
+	self
+		should: [
+			clientConnection cancelToolCallBy: [ :p |
+				p sessionId: 'sess-001'.
+				p toolCallId: 'call_001' ] ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Tool call does not advertise cancel: ''call_001'' in session ''sess-001''' ].
+	self assertNothingSentByGate
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelToolCallWithRawDictionaryIsRejectedWithoutSending [
+
+	self
+		should: [
+			clientConnection cancelToolCall: {
+					('sessionId' -> 'sess-001').
+					('toolCallId' -> 'call_001') } asDictionary ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: (e messageText includesSubstring: 'call_001') ].
+	self assertNothingSentByGate
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelToolCallWithRawDictionarySendsRequestWhenAdvertised [
+
+	| request sem |
+	sem := Semaphore new.
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	[
+	clientConnection cancelToolCall: {
+			('sessionId' -> 'sess-001').
+			('toolCallId' -> 'call_001') } asDictionary.
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := self agentReadMessage.
+	self assert: (request at: 'method') equals: 'tool_call/cancel'.
+	self assert: ((request at: 'params') at: 'toolCallId') equals: 'call_001'.
+	self respondEmptyResultTo: request.
+	self deny: (sem waitTimeoutSeconds: 2)
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testChildSessionToolCallIsGatedByChildSessionId [
+
+	| request sem |
+	sem := Semaphore new.
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_009' inSession: 'child-1'.
+	self
+		should: [
+			clientConnection cancelToolCallBy: [ :p |
+				p sessionId: 'sess-001'.
+				p toolCallId: 'call_009' ] ]
+		raise: ACP2RequestError.
+	[
+	clientConnection cancelToolCallBy: [ :p |
+		p sessionId: 'child-1'.
+		p toolCallId: 'call_009' ].
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := self agentReadMessage.
+	self assert: (request at: 'method') equals: 'tool_call/cancel'.
+	self assert: ((request at: 'params') at: 'sessionId') equals: 'child-1'.
+	self respondEmptyResultTo: request.
+	self deny: (sem waitTimeoutSeconds: 2)
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCloseSessionDropsSessionState [
+
+	| request sem |
+	sem := Semaphore new.
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	self assert: (clientConnection hasSessionState: 'sess-001').
+	[
+	clientConnection closeSessionBy: [ :p | p sessionId: 'sess-001' ].
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := self agentReadMessage.
+	self assert: (request at: 'method') equals: 'session/close'.
+	self respondEmptyResultTo: request.
+	self deny: (sem waitTimeoutSeconds: 2).
+	self deny: (clientConnection hasSessionState: 'sess-001').
+	self deny: (clientConnection canCancelToolCall: 'call_001' inSession: 'sess-001')
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCloseSessionKeepsOtherSessionsState [
+
+	| request sem |
+	sem := Semaphore new.
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	self advertiseCancelForToolCall: 'call_002' inSession: 'sess-002'.
+	[
+	clientConnection closeSessionBy: [ :p | p sessionId: 'sess-001' ].
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := self agentReadMessage.
+	self respondEmptyResultTo: request.
+	self deny: (sem waitTimeoutSeconds: 2).
+	self deny: (clientConnection hasSessionState: 'sess-001').
+	self assert: (clientConnection hasSessionState: 'sess-002').
+	self assert: (clientConnection canCancelToolCall: 'call_002' inSession: 'sess-002')
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testConcurrentUpdatesAndChecksDoNotCorruptState [
+
+	| ids done checkerFinished checkerError writer |
+	ids := (0 to: 49) collect: [ :i | 'call_' , (i printPaddedWith: $0 to: 3) ].
+	done := false.
+	checkerFinished := Semaphore new.
+	connection startReadLoop.
+	[
+	[
+	[ done ] whileFalse: [
+		ids do: [ :id | clientConnection canCancelToolCall: id inSession: 'sess-001' ].
+		Processor yield ] ]
+		on: Error
+		do: [ :e | checkerError := e ].
+	checkerFinished signal ] forkAt: Processor userBackgroundPriority.
+	writer := [
+	          0 to: 199 do: [ :i |
+		          | round index |
+		          round := i // 50.
+		          index := i \\ 50.
+		          self agentNotifySession: 'sess-001' update: (self
+				           toolCallUpdate: (ids at: index + 1)
+				           capabilities: ((round + index) even
+						            ifTrue: [ self cancelCapability ]
+						            ifFalse: [ nil ])).
+		          Processor yield ].
+	          self
+		          agentNotifySession: 'sess-001'
+		          update: (self toolCallUpdate: 'call_last' capabilities: self cancelCapability) ]
+		          forkAt: Processor userBackgroundPriority.
+	[
+	201 timesRepeat: [
+		(handler updateReceived waitTimeoutSeconds: 5) ifTrue: [
+			self fail: 'Session updates not delivered within 5 seconds' ] ] ] ensure: [
+		done := true.
+		writer terminate ].
+	self deny: (checkerFinished waitTimeoutSeconds: 2).
+	self assert: checkerError isNil.
+	self assert: (clientConnection canCancelToolCall: 'call_last' inSession: 'sess-001').
+	"The last round (3) advertises cancel only for odd indexes."
+	ids doWithIndex: [ :id :position |
+		self
+			assert: (clientConnection canCancelToolCall: id inSession: 'sess-001')
+			equals: (position - 1) odd ]
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testDeleteSessionDropsSessionState [
+
+	| request sem |
+	sem := Semaphore new.
+	connection startReadLoop.
+	self advertiseCancelForTerminal: 'dev' inSession: 'sess-001'.
+	[
+	clientConnection deleteSessionBy: [ :p | p sessionId: 'sess-001' ].
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := self agentReadMessage.
+	self assert: (request at: 'method') equals: 'session/delete'.
+	self respondEmptyResultTo: request.
+	self deny: (sem waitTimeoutSeconds: 2).
+	self deny: (clientConnection hasSessionState: 'sess-001').
+	self deny: (clientConnection canCancelTerminal: 'dev' inSession: 'sess-001')
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testFailedCloseSessionKeepsSessionState [
+
+	| request sem error |
+	sem := Semaphore new.
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	[
+	[ clientConnection closeSessionBy: [ :p | p sessionId: 'sess-001' ] ]
+		on: ACP2RequestError
+		do: [ :e | error := e ].
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := self agentReadMessage.
+	self respondTo: request withError: self sessionNotFoundError.
+	self deny: (sem waitTimeoutSeconds: 2).
+	self assert: error isSessionNotFound.
+	self assert: (clientConnection hasSessionState: 'sess-001').
+	self assert: (clientConnection canCancelToolCall: 'call_001' inSession: 'sess-001')
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testFailedDeleteSessionKeepsSessionState [
+
+	| request sem error |
+	sem := Semaphore new.
+	connection startReadLoop.
+	self advertiseCancelForTerminal: 'dev' inSession: 'sess-001'.
+	[
+	[ clientConnection deleteSessionBy: [ :p | p sessionId: 'sess-001' ] ]
+		on: ACP2RequestError
+		do: [ :e | error := e ].
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := self agentReadMessage.
+	self respondTo: request withError: self sessionNotFoundError.
+	self deny: (sem waitTimeoutSeconds: 2).
+	self assert: error isSessionNotFound.
+	self assert: (clientConnection canCancelTerminal: 'dev' inSession: 'sess-001')
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testSessionStateIsUpdatedBeforeHandlerIsCalled [
+
+	| seenByHandler |
+	handler sessionUpdateBlock: [ :update |
+		seenByHandler := clientConnection canCancelToolCall: 'call_001' inSession: 'sess-001' ].
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	self assert: seenByHandler
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testSessionUpdateIsStillDelegatedToHandler [
+
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	self assert: handler lastUpdate class equals: ACP2SessionUpdate.
+	self assert: handler lastUpdate isToolCallUpdate.
+	self assert: handler lastUpdate toolCallUpdate toolCallId equals: 'call_001'.
+	self assert: handler lastUpdate toolCallUpdate isCancellable
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testSessionUpdateRecordsCancellableTerminalPerSession [
+
+	connection startReadLoop.
+	self advertiseCancelForTerminal: 'dev' inSession: 'sess-001'.
+	self assert: (clientConnection canCancelTerminal: 'dev' inSession: 'sess-001').
+	self deny: (clientConnection canCancelTerminal: 'dev' inSession: 'sess-002').
+	self deny: (clientConnection canCancelToolCall: 'dev' inSession: 'sess-001')
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testSessionUpdateRecordsCancellableToolCallPerSession [
+
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	self assert: (clientConnection canCancelToolCall: 'call_001' inSession: 'sess-001').
+	self deny: (clientConnection canCancelToolCall: 'call_001' inSession: 'sess-002')
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testSessionUpdateWithdrawsCancelWithNullCapabilities [
+
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	self advertiseCancelForTerminal: 'dev' inSession: 'sess-001'.
+	self
+		agentNotifySessionAndWait: 'sess-001'
+		update: (self toolCallUpdate: 'call_001' capabilities: nil).
+	self agentNotifySessionAndWait: 'sess-001' update: (self terminalUpdate: 'dev' capabilities: nil).
+	self deny: (clientConnection canCancelToolCall: 'call_001' inSession: 'sess-001').
+	self deny: (clientConnection canCancelTerminal: 'dev' inSession: 'sess-001').
+	self deny: (clientConnection hasSessionState: 'sess-001')
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testSessionUpdateWithoutCapabilitiesKeepsCancel [
+
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	self advertiseCancelForTerminal: 'dev' inSession: 'sess-001'.
+	self agentNotifySessionAndWait: 'sess-001' update: (self toolCallUpdateWithoutCapabilities: 'call_001').
+	self agentNotifySessionAndWait: 'sess-001' update: (self terminalUpdateWithoutCapabilities: 'dev').
+	self assert: (clientConnection canCancelToolCall: 'call_001' inSession: 'sess-001').
+	self assert: (clientConnection canCancelTerminal: 'dev' inSession: 'sess-001')
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testSubagentCapabilitiesAreTrackedOnParentSession [
+
+	connection startReadLoop.
+	self agentNotifySessionAndWait: 'sess-001' update: {
+			('sessionUpdate' -> 'subagent_update').
+			('sessionId' -> 'child-1').
+			('capabilities' -> self cancelCapability) } asDictionary.
+	self assert: (clientConnection canCancelSubagent: 'child-1' inSession: 'sess-001').
+	self deny: (clientConnection canCancelSubagent: 'child-1' inSession: 'child-1').
+	self assert: ((clientConnection subagentCapabilitiesAt: 'child-1' inSession: 'sess-001')
+			 includesKey: 'cancel').
+	self assert: (clientConnection subagentCapabilitiesAt: 'child-2' inSession: 'sess-001') isNil
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testUpdateKindsWithoutCapabilitiesCreateNoSessionState [
+
+	connection startReadLoop.
+	self agentNotifySessionAndWait: 'sess-001' update: { ('sessionUpdate' -> 'agent_message_chunk') } asDictionary.
+	self agentNotifySessionAndWait: 'sess-001' update: (self toolCallUpdateWithoutCapabilities: 'call_001').
+	self deny: (clientConnection hasSessionState: 'sess-001')
+]
+
+{ #category : 'helpers - cancel gate' }
+ACP2ClientConnectionTest >> subagentUpdate: aChildSessionId capabilities: aCapabilitiesOrNil [
+
+	^ {
+		  ('sessionUpdate' -> 'subagent_update').
+		  ('sessionId' -> aChildSessionId).
+		  ('capabilities' -> aCapabilitiesOrNil) } asDictionary
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelTerminalInOtherSessionIsRejected [
+
+	connection startReadLoop.
+	self advertiseCancelForTerminal: 'dev' inSession: 'sess-001'.
+	self
+		should: [
+			clientConnection cancelTerminalBy: [ :p |
+				p sessionId: 'sess-002'.
+				p terminalId: 'dev' ] ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: (e messageText includesSubstring: 'sess-002') ].
+	self assertNothingSentByGate
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCancelWithMissingIdsIsRejectedWithoutSending [
+
+	connection startReadLoop.
+	self advertiseCancelForToolCall: 'call_001' inSession: 'sess-001'.
+	self advertiseCancelForTerminal: 'dev' inSession: 'sess-001'.
+	self
+		should: [ clientConnection cancelToolCall: { ('sessionId' -> 'sess-001') } asDictionary ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Tool call cancel requires toolCallId' ].
+	self
+		should: [ clientConnection cancelToolCall: { ('toolCallId' -> 'call_001') } asDictionary ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Tool call cancel requires sessionId' ].
+	self
+		should: [ clientConnection cancelTerminal: { ('sessionId' -> 'sess-001') } asDictionary ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Terminal cancel requires terminalId' ].
+	self
+		should: [ clientConnection cancelTerminal: { ('terminalId' -> 'dev') } asDictionary ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Terminal cancel requires sessionId' ].
+	self assertNothingSentByGate
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testCloseSessionDropsSubagentSessionStates [
+
+	| request sem |
+	sem := Semaphore new.
+	connection startReadLoop.
+	self
+		agentNotifySessionAndWait: 'sess-001'
+		update: (self subagentUpdate: 'child-1' capabilities: self cancelCapability).
+	self
+		agentNotifySessionAndWait: 'sess-001'
+		update: (self subagentUpdate: 'child-1' capabilities: nil).
+	self
+		agentNotifySessionAndWait: 'child-1'
+		update: (self subagentUpdate: 'grandchild-1' capabilities: self cancelCapability).
+	self advertiseCancelForToolCall: 'call_009' inSession: 'child-1'.
+	self advertiseCancelForTerminal: 'dev' inSession: 'grandchild-1'.
+	self advertiseCancelForToolCall: 'call_002' inSession: 'sess-002'.
+	[
+	clientConnection closeSessionBy: [ :p | p sessionId: 'sess-001' ].
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := self agentReadMessage.
+	self respondEmptyResultTo: request.
+	self deny: (sem waitTimeoutSeconds: 2).
+	#( 'sess-001' 'child-1' 'grandchild-1' ) do: [ :sessionId |
+		self deny: (clientConnection hasSessionState: sessionId) ].
+	self deny: (clientConnection canCancelToolCall: 'call_009' inSession: 'child-1').
+	self assert: (clientConnection canCancelToolCall: 'call_002' inSession: 'sess-002')
+]
+
+{ #category : 'tests - cancel gate' }
+ACP2ClientConnectionTest >> testSubagentUpdateWithNullCapabilitiesWithdrawsSubagentCancel [
+
+	connection startReadLoop.
+	self
+		agentNotifySessionAndWait: 'sess-001'
+		update: (self subagentUpdate: 'child-1' capabilities: self cancelCapability).
+	self
+		agentNotifySessionAndWait: 'sess-001'
+		update: (self subagentUpdate: 'child-1' capabilities: nil).
+	self deny: (clientConnection canCancelSubagent: 'child-1' inSession: 'sess-001').
+	self assert: (clientConnection subagentCapabilitiesAt: 'child-1' inSession: 'sess-001') isNil
 ]
