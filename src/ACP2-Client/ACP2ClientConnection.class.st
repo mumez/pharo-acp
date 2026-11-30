@@ -7,12 +7,14 @@ Responsibility:
 - I remember the client capabilities sent in #initialize:, and reject elicitation requests for modes they do not advertise
 - I reject a systemPrompt on session/new or session/resume that the agent did not advertise (session.systemPrompt and its mode), or whose content is empty or not text-only, before sending it
 - I translate raw Dictionary results into typed ACP2DataTypes response objects
+- I track, per sessionId, which tool calls and terminals currently advertise capabilities.cancel (and each subagent's capabilities) from session/update notifications, and reject tool_call/cancel or terminal/cancel for an item that does not, before sending it
 
 Collaborators:
 - ACP2Connection: my underlying JSON-RPC engine; I call #sendRequest:params: and #sendNotification:params: on it
 - ACP2ClientHandler: I delegate incoming agent callbacks (sessionUpdate:, requestPermission:) to it
 - ACP2Request: I use it to construct method + params pairs for each ACP operation
 - ACP2Constants (SharedPool): I reference ACP method name constants
+- ACP2SessionState: one per session; I update it from session/update before delegating to the handler, and drop it (with its subagents' states) when closeSession: / deleteSession: succeeds
 
 Public API and Key Messages:
 - #initialize: - handshake with agent; stores ACP2InitializeResponse in agentInfo and the sent client capabilities in clientCapabilities
@@ -22,21 +24,26 @@ Public API and Key Messages:
 - #resumeSession: / #listSessions: / #logout: - remaining v2 session/auth lifecycle operations
 - #login: / #loginBy: - authenticate with one of the agent's advertised authMethods
 - #setConfigOption: / #setConfigOptionBy: - change a session config option; returns the agent's complete updated option list
-- #cancelToolCall: / #cancelToolCallBy: - cancel one tool call (best-effort; no client-side check is made, and the agent may reject a call that does not advertise capabilities.cancel)
-- #cancelTerminal: / #cancelTerminalBy: - stop the process of one terminal (best-effort; no client-side check is made, and the agent may reject a terminal that does not advertise capabilities.cancel)
-- #closeSession: / #closeSessionBy: - cancel in-flight work and free a session's resources
-- #deleteSession: / #deleteSessionBy: - remove a session from the agent's history
+- #cancelToolCall: / #cancelToolCallBy: - cancel one tool call; signals ACP2RequestError (invalidParams) without sending unless the tool call currently advertises capabilities.cancel
+- #cancelTerminal: / #cancelTerminalBy: - stop the process of one terminal; signals ACP2RequestError (invalidParams) without sending unless the terminal currently advertises capabilities.cancel
+- #canCancelToolCall:inSession: / #canCancelTerminal:inSession: / #canCancelSubagent:inSession: / #subagentCapabilitiesAt:inSession: - query the tracked session state
+- #closeSession: / #closeSessionBy: - cancel in-flight work and free a session's resources; on success the tracked state of the session and of its subagents is dropped
+- #deleteSession: / #deleteSessionBy: - remove a session from the agent's history; on success the tracked state of the session and of its subagents is dropped
 
 Internal Representation:
 - connection - the ACP2Connection used for transport
 - handler - the ACP2ClientHandler that receives agent-initiated callbacks
 - agentInfo - ACP2InitializeResponse cached from the initialize handshake
 - clientCapabilities - ACP2ClientCapabilities sent in the initialize handshake (nothing advertised before it)
+- sessionStates - Dictionary from sessionId to ACP2SessionState
+- sessionStatesMutex - Mutex guarding sessionStates (the readLoop writes while user processes read)
 
 Implementation Points:
 - Each ""By:"" variant accepts a builder block for constructing typed params objects
 - Handler registration happens at creation time via #registerHandlers
-- Incoming session/update notifications are unwrapped to their 'update' payload before being wrapped as ACP2SessionUpdate
+- Incoming session/update notifications are recorded in the state of their params' sessionId, then their 'update' payload is wrapped as ACP2SessionUpdate and passed to the handler
+- The state mutex is never held across a request send; a cancel check and its send are therefore not atomic, and the agent may still answer -32602
+- A cancel rejected by my gate and an agent's own -32602 answer both signal ACP2RequestError with isInvalidParams (like the systemPrompt checks); the error alone does not tell whether the request was sent
 "
 Class {
 	#name : 'ACP2ClientConnection',
@@ -45,7 +52,9 @@ Class {
 		'connection',
 		'handler',
 		'agentInfo',
-		'clientCapabilities'
+		'clientCapabilities',
+		'sessionStates',
+		'sessionStatesMutex'
 	],
 	#pools : [
 		'ACP2Constants'
@@ -92,12 +101,18 @@ ACP2ClientConnection >> cancelBy: aBlock [
 
 { #category : 'api' }
 ACP2ClientConnection >> cancelTerminal: aParamsOrDictionary [
-	"Stop a terminal's process (terminal/cancel). The response only means the agent accepted the
-	cancellation; the terminal_update that sets exitStatus confirms it. No client-side check is made
-	that the terminal advertises capabilities.cancel."
+	"Stop a terminal's process (terminal/cancel). Signal ACP2RequestError invalidParams: without sending
+	anything unless the terminal currently advertises capabilities.cancel in its session's
+	terminal_update patches (see #canCancelTerminal:inSession:). The response only means the agent
+	accepted the cancellation; the terminal_update that sets exitStatus confirms it."
 
 	| request |
 	request := ACP2Request cancelTerminal: aParamsOrDictionary.
+	self
+		ensureCancellable: request params
+		idKey: 'terminalId'
+		label: 'Terminal'
+		check: [ :id :sessionId | self canCancelTerminal: id inSession: sessionId ].
 	^ self connection sendRequest: request method params: request params
 ]
 
@@ -109,12 +124,18 @@ ACP2ClientConnection >> cancelTerminalBy: aBlock [
 
 { #category : 'api' }
 ACP2ClientConnection >> cancelToolCall: aParamsOrDictionary [
-	"Cancel one tool call (tool_call/cancel). The response only means the agent accepted the
-	cancellation; a tool_call_update to a final status confirms it. No client-side check is made
-	that the tool call advertises capabilities.cancel (see ACP2ToolCallUpdate>>isCancellable)."
+	"Cancel one tool call (tool_call/cancel). Signal ACP2RequestError invalidParams: without sending
+	anything unless the tool call currently advertises capabilities.cancel in its session's
+	tool_call_update patches (see #canCancelToolCall:inSession:). The response only means the agent
+	accepted the cancellation; a tool_call_update to a final status confirms it."
 
 	| request |
 	request := ACP2Request cancelToolCall: aParamsOrDictionary.
+	self
+		ensureCancellable: request params
+		idKey: 'toolCallId'
+		label: 'Tool call'
+		check: [ :id :sessionId | self canCancelToolCall: id inSession: sessionId ].
 	^ self connection sendRequest: request method params: request params
 ]
 
@@ -126,10 +147,13 @@ ACP2ClientConnection >> cancelToolCallBy: aBlock [
 
 { #category : 'api' }
 ACP2ClientConnection >> closeSession: aParamsOrDictionary [
+	"Drop the session's tracked state only when the agent answers successfully."
 
-	| request |
+	| request result |
 	request := ACP2Request closeSession: aParamsOrDictionary.
-	^ self connection sendRequest: request method params: request params
+	result := self connection sendRequest: request method params: request params.
+	self removeSessionState: (request params at: 'sessionId' ifAbsent: [ nil ]).
+	^ result
 ]
 
 { #category : 'api - builder' }
@@ -164,10 +188,13 @@ ACP2ClientConnection >> connection: anObject [
 
 { #category : 'api' }
 ACP2ClientConnection >> deleteSession: aParamsOrDictionary [
+	"Drop the session's tracked state only when the agent answers successfully."
 
-	| request |
+	| request result |
 	request := ACP2Request deleteSession: aParamsOrDictionary.
-	^ self connection sendRequest: request method params: request params
+	result := self connection sendRequest: request method params: request params.
+	self removeSessionState: (request params at: 'sessionId' ifAbsent: [ nil ]).
+	^ result
 ]
 
 { #category : 'api - builder' }
@@ -405,9 +432,141 @@ ACP2ClientConnection >> registerSessionHandlers [
 
 	processor addHandler: (JRPCBlockHandler
 			 methodName: ACP2MethodSessionUpdate
-			 block: [ :params | self handler sessionUpdate: (ACP2SessionUpdate fromDictionary: (params at: 'update')) ]).
+			 block: [ :params | self handleSessionUpdate: params ]).
 
 	processor addHandler: (JRPCBlockHandler
 			 methodName: ACP2MethodRequestPermission
 			 block: [ :params | (self handler requestPermission: (ACP2RequestPermission fromDictionary: params)) asDictionary ])
+]
+
+{ #category : 'testing' }
+ACP2ClientConnection >> canCancelSubagent: aChildSessionId inSession: aSessionId [
+
+	^ self
+		  withSessionState: aSessionId
+		  do: [ :state | state canCancelSubagent: aChildSessionId ]
+		  ifAbsent: [ false ]
+]
+
+{ #category : 'testing' }
+ACP2ClientConnection >> canCancelTerminal: aTerminalId inSession: aSessionId [
+
+	^ self
+		  withSessionState: aSessionId
+		  do: [ :state | state canCancelTerminal: aTerminalId ]
+		  ifAbsent: [ false ]
+]
+
+{ #category : 'testing' }
+ACP2ClientConnection >> canCancelToolCall: aToolCallId inSession: aSessionId [
+
+	^ self
+		  withSessionState: aSessionId
+		  do: [ :state | state canCancelToolCall: aToolCallId ]
+		  ifAbsent: [ false ]
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> ensureCancellable: aParamsDictionary idKey: aKey label: aString check: aBlock [
+	"Signal ACP2RequestError invalidParams: unless aBlock, given the item id and sessionId, answers true."
+
+	| id sessionId |
+	id := aParamsDictionary at: aKey ifAbsent: [ nil ].
+	sessionId := aParamsDictionary at: 'sessionId' ifAbsent: [ nil ].
+	(aBlock value: id value: sessionId) ifTrue: [ ^ self ].
+	(ACP2RequestError invalidParams:
+		 ('{1} does not advertise cancel: {2} in session {3}' format: {
+				  aString.
+				  id printString.
+				  sessionId printString })) signal
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> handleSessionUpdate: aParamsDictionary [
+	"Record the update in its session's state, then delegate it, so that a handler reacting
+	to the update already sees the new cancel capabilities."
+
+	| update |
+	update := ACP2SessionUpdate fromDictionary: (aParamsDictionary at: 'update').
+	self recordUpdate: update inSession: (aParamsDictionary at: 'sessionId' ifAbsent: [ nil ]).
+	^ self handler sessionUpdate: update
+]
+
+{ #category : 'testing' }
+ACP2ClientConnection >> hasSessionState: aSessionId [
+
+	^ self sessionStatesMutex critical: [ self sessionStates includesKey: aSessionId ]
+]
+
+{ #category : 'initialization' }
+ACP2ClientConnection >> initialize [
+
+	super initialize.
+	sessionStates := Dictionary new.
+	sessionStatesMutex := Mutex new
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> recordUpdate: anACP2SessionUpdate inSession: aSessionId [
+	"Update kinds that cannot change a state skip the mutex; empty states are pruned."
+
+	aSessionId ifNil: [ ^ self ].
+	(ACP2SessionState tracks: anACP2SessionUpdate) ifFalse: [ ^ self ].
+	self sessionStatesMutex critical: [
+		| state |
+		state := self sessionStates
+			         at: aSessionId
+			         ifAbsent: [ ACP2SessionState sessionId: aSessionId ].
+		state applyUpdate: anACP2SessionUpdate.
+		state isEmpty
+			ifTrue: [ self sessionStates removeKey: aSessionId ifAbsent: [  ] ]
+			ifFalse: [ self sessionStates at: aSessionId put: state ] ]
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> removeSessionState: aSessionId [
+	"Also drop the states of its subagents (child sessions), recursively."
+
+	self sessionStatesMutex critical: [ self removeSessionStateTree: aSessionId ]
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> removeSessionStateTree: aSessionId [
+	"The caller holds sessionStatesMutex. Removing before recursing also stops on a cycle."
+
+	| state |
+	state := self sessionStates removeKey: aSessionId ifAbsent: [ ^ self ].
+	state subagentSessionIds do: [ :childId | self removeSessionStateTree: childId ]
+]
+
+{ #category : 'accessing' }
+ACP2ClientConnection >> subagentCapabilitiesAt: aChildSessionId inSession: aSessionId [
+	"Answer a copy, so the caller never holds a Dictionary that the readLoop replaces."
+
+	^ self
+		  withSessionState: aSessionId
+		  do: [ :state | (state subagentCapabilitiesAt: aChildSessionId) copy ]
+		  ifAbsent: [ nil ]
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> withSessionState: aSessionId do: aBlock ifAbsent: absentBlock [
+	"The only reader path: every read of a state happens inside sessionStatesMutex."
+
+	^ self sessionStatesMutex critical: [
+		  (self sessionStates at: aSessionId ifAbsent: [ nil ])
+			  ifNil: absentBlock
+			  ifNotNil: aBlock ]
+]
+
+{ #category : 'accessing' }
+ACP2ClientConnection >> sessionStates [
+
+	^ sessionStates
+]
+
+{ #category : 'accessing' }
+ACP2ClientConnection >> sessionStatesMutex [
+
+	^ sessionStatesMutex
 ]

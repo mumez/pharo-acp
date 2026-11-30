@@ -100,6 +100,41 @@ ACP2ClientTest >> testRespondsToCloseDeleteLogoutApi [
 ACP2ClientTest >> testRespondsToLoginConfigOptionAndItemCancelApi [
 
 	#( #login: #loginBy: #setConfigOption: #setConfigOptionBy: #cancelToolCall:
-	   #cancelToolCallBy: #cancelTerminal: #cancelTerminalBy: ) do: [ :selector |
+	   #cancelToolCallBy: #cancelTerminal: #cancelTerminalBy: #canCancelToolCall:inSession:
+	   #canCancelTerminal:inSession: #canCancelSubagent:inSession:
+	   #subagentCapabilitiesAt:inSession: ) do: [ :selector |
 		self assert: (client respondsTo: selector) description: selector ]
+]
+
+{ #category : 'tests' }
+ACP2ClientTest >> testCancelQueriesAnswerFalseBeforeConnect [
+
+	self deny: (client canCancelToolCall: 'call_001' inSession: 'sess-001').
+	self deny: (client canCancelTerminal: 'dev' inSession: 'sess-001').
+	self deny: (client canCancelSubagent: 'child-1' inSession: 'sess-001').
+	self assert: (client subagentCapabilitiesAt: 'child-1' inSession: 'sess-001') isNil
+]
+
+{ #category : 'tests' }
+ACP2ClientTest >> testCancelThroughFacadeIsGated [
+
+	| pair loopback |
+	pair := ACP2TestTransport loopbackPair.
+	loopback := ACP2Connection on: pair first.
+	[
+	client clientConnection: (ACP2ClientConnection on: loopback handler: ACP2MockHandler new).
+	self
+		should: [
+			client cancelToolCallBy: [ :p |
+				p sessionId: 'sess-001'.
+				p toolCallId: 'call_001' ] ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e | self assert: e isInvalidParams ].
+	self
+		should: [
+			client cancelTerminal: {
+					('sessionId' -> 'sess-001').
+					('terminalId' -> 'dev') } asDictionary ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e | self assert: e isInvalidParams ] ] ensure: [ loopback close ]
 ]

@@ -19,7 +19,7 @@ Public API and Key Messages:
 - #authRequired - factory for authentication-required errors
 - #sessionNotFound: - factory for -32002 with ACP2SessionNotFoundErrorData (unknown or inactive session)
 - #unsupportedProtocolVersion:supported: - factory for -32022 with ACP2UnsupportedProtocolVersionErrorData
-- #isMethodNotFound / #isSessionNotFound / #isUnsupportedProtocolVersion - test the kind of error
+- #isMethodNotFound / #isInvalidParams / #isSessionNotFound / #isUnsupportedProtocolVersion - test the kind of error
 - #sessionNotFoundData / #unsupportedProtocolVersionData - typed view of my data, or nil when it does not have that shape
 - #asRpcErrorDictionary - convert to a JSON-RPC error Dictionary for wire transmission
 - #asJRPCResponseWithId: - error response used when a request handler signals me (keeps my code, message, and data)
@@ -190,6 +190,12 @@ ACP2RequestError >> data: anObject [
 ACP2RequestError >> isMethodNotFound [
 
 	^ self code = MethodNotFound
+]
+
+{ #category : 'testing' }
+ACP2RequestError >> isInvalidParams [
+
+	^ self code = InvalidParams
 ]
 
 { #category : 'testing' }
