@@ -6,6 +6,7 @@ Responsibility:
 - I register server-side callback handlers for agent-initiated requests: session updates, permission requests, and elicitation
 - I remember the client capabilities sent in #initialize:, and reject elicitation requests for modes they do not advertise
 - I reject a systemPrompt on session/new or session/resume that the agent did not advertise (session.systemPrompt and its mode), or whose content is empty or not text-only, before sending it
+- I reject mcpServers on session/new or session/resume that repeat a server name, or use a stdio or http transport the agent did not advertise (session.mcp), before sending them; custom transports and command paths are left to the agent
 - I translate raw Dictionary results into typed ACP2DataTypes response objects
 - I track, per sessionId, which tool calls and terminals currently advertise capabilities.cancel (and each subagent's capabilities) from session/update notifications, and reject tool_call/cancel or terminal/cancel for an item that does not, before sending it
 
@@ -45,7 +46,7 @@ Implementation Points:
 - The state mutex is never held across a request send; a cancel check and its send are therefore not atomic, and the agent may still answer -32602
 - The gate fails closed: nothing is cancellable until a tool_call_update / terminal_update advertising cancel arrives, because session/new and session/resume responses carry no tool call or terminal state. Right after a resume, cancelling an item that is still running is rejected until the agent reports it again
 - A cancel without sessionId or without the item id is rejected with its own message ('Tool call cancel requires sessionId', ...), apart from an item that does not advertise cancel
-- A cancel rejected by my gate and an agent's own -32602 answer both signal ACP2RequestError with isInvalidParams (like the systemPrompt checks); the error alone does not tell whether the request was sent
+- A cancel rejected by my gate and an agent's own -32602 answer both signal ACP2RequestError with isInvalidParams (like the systemPrompt and mcpServers checks); the error alone does not tell whether the request was sent
 "
 Class {
 	#name : 'ACP2ClientConnection',
@@ -278,6 +279,7 @@ ACP2ClientConnection >> newSession: aParamsOrDictionary [
 	| request result |
 	request := ACP2Request newSession: aParamsOrDictionary.
 	self validateSystemPromptIn: request params.
+	self validateMcpServersIn: request params.
 	result := self connection sendRequest: request method params: request params.
 	^ ACP2SessionSetupResponse fromDictionary: result
 ]
@@ -309,6 +311,7 @@ ACP2ClientConnection >> resumeSession: aParamsOrDictionary [
 	| request result |
 	request := ACP2Request resumeSession: aParamsOrDictionary.
 	self validateSystemPromptIn: request params.
+	self validateMcpServersIn: request params.
 	result := self connection sendRequest: request method params: request params.
 	^ ACP2SessionSetupResponse fromDictionary: result
 ]
@@ -371,6 +374,50 @@ ACP2ClientConnection >> agentCapabilities [
 	^ self agentInfo
 		  ifNil: [ ACP2AgentCapabilities new ]
 		  ifNotNil: [ :info | info capabilities ]
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> isMcpTransportAllowed: aType [
+	"stdio and http must have been advertised; other (custom) transports are left to the agent."
+
+	aType = 'stdio' ifTrue: [ ^ self agentCapabilities isStdioMcpServersSupported ].
+	aType = 'http' ifTrue: [ ^ self agentCapabilities isHttpMcpServersSupported ].
+	^ true
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> validateMcpServer: aServerDictionary seenNames: aSet [
+	"Signal for a name already in aSet or an unadvertised transport; otherwise remember the name."
+
+	| name type |
+	aServerDictionary isDictionary ifFalse: [
+		^ (ACP2RequestError invalidParams: 'MCP server must be an object') signal ].
+	name := aServerDictionary at: 'name' ifAbsent: [ nil ].
+	name isString ifTrue: [
+		(aSet includes: name) ifTrue: [
+			^ (ACP2RequestError
+				   invalidParams: 'Duplicate MCP server name ' , name
+				   data: { ('name' -> name) } asDictionary) signal ].
+		aSet add: name ].
+	type := aServerDictionary at: 'type' ifAbsent: [ nil ].
+	(self isMcpTransportAllowed: type) ifFalse: [
+		^ (ACP2RequestError
+			   invalidParams: 'Unsupported MCP server transport ' , type
+			   data: { ('type' -> type) } asDictionary) signal ]
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> validateMcpServersIn: aParamsDictionary [
+	"Reject (-32602) mcpServers the agent cannot accept, before sending session/new or session/resume:
+	names must be unique, and the agent must advertise each stdio or http transport in session.mcp."
+
+	| servers seenNames |
+	servers := aParamsDictionary at: 'mcpServers' ifAbsent: [ nil ].
+	servers ifNil: [ ^ self ].
+	(servers isString not and: [ servers isKindOf: SequenceableCollection ]) ifFalse: [
+		^ (ACP2RequestError invalidParams: 'MCP servers must be an array') signal ].
+	seenNames := Set new.
+	servers do: [ :each | self validateMcpServer: each seenNames: seenNames ]
 ]
 
 { #category : 'private' }

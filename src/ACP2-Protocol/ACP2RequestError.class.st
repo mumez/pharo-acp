@@ -14,7 +14,7 @@ Collaborators:
 Public API and Key Messages:
 - #signalForRpcError: - create and signal from a raw error Dictionary (used by ACP2PendingRequest)
 - #methodNotFound: - factory for method-not-found errors
-- #invalidParams: - factory for invalid parameter errors
+- #invalidParams: / #invalidParams:data: - factories for invalid parameter errors
 - #internalError: - factory for internal errors
 - #authRequired - factory for authentication-required errors
 - #sessionNotFound: - factory for -32002 with ACP2SessionNotFoundErrorData (unknown or inactive session)
@@ -113,6 +113,12 @@ ACP2RequestError class >> internalError: aMessage [
 ACP2RequestError class >> invalidParams: aMessage [
 
 	^ self code: InvalidParams message: aMessage
+]
+
+{ #category : 'factory' }
+ACP2RequestError class >> invalidParams: aMessage data: aData [
+
+	^ self code: InvalidParams message: aMessage data: aData
 ]
 
 { #category : 'factory' }
