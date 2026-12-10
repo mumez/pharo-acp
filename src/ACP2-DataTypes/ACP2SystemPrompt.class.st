@@ -6,7 +6,7 @@ Responsibility:
 - I build text content blocks and tell whether my content is text-only, as the protocol currently requires
 
 Collaborators:
-- ACP2SessionParams / ACP2SessionResumeParams: hold me under 'systemPrompt'
+- ACP2SessionSetupParams (session/new and session/resume params): holds me under 'systemPrompt'
 - ACP2ContentBlock: builds my content entries
 - ACP2ClientConnection: validates me against the agent's advertised capabilities before sending
 - ACP2Values: my superclass
