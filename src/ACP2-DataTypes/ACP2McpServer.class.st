@@ -1,9 +1,12 @@
 "
 I represent an MCP server configuration in session params.
 
-Transport type is determined by the 'type' field:
-- absent or 'stdio': command, args, env
+Transport type is determined by the 'type' field, which ACP v2 requires for every transport:
+- 'stdio' (also sent when type was not set): command, args, env
 - 'http': url, headers (ACP v2 has no 'sse' transport)
+- any other type is custom: I send its fields as they are, without defaults
+
+name must be unique within mcpServers. command must be an absolute path; agents reject a relative one (-32602).
 "
 Class {
 	#name : 'ACP2McpServer',
@@ -105,11 +108,11 @@ ACP2McpServer >> ensureRequired [
 
 	super ensureRequired.
 	self rawValues at: 'name' ifAbsentPut: [ '' ].
-	self type = 'http'
-		ifTrue: [
-			self rawValues at: 'url' ifAbsentPut: [ '' ].
-			self rawValues at: 'headers' ifAbsentPut: [ #() ] ].
-	self type ifNil: [
+	self type ifNil: [ self type: 'stdio' ].
+	self type = 'http' ifTrue: [
+		self rawValues at: 'url' ifAbsentPut: [ '' ].
+		self rawValues at: 'headers' ifAbsentPut: [ #() ] ].
+	self type = 'stdio' ifTrue: [
 		self rawValues at: 'command' ifAbsentPut: [ '' ].
 		self rawValues at: 'args' ifAbsentPut: [ #() ].
 		self rawValues at: 'env' ifAbsentPut: [ #() ] ]
