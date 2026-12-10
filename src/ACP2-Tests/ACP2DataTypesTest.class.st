@@ -616,9 +616,9 @@ ACP2DataTypesTest >> testValuesFromDictionary [
 { #category : 'tests - base' }
 ACP2DataTypesTest >> testValuesSuperclassHierarchy [
 
-	self assert: ACP2SessionSetupParams superclass equals: ACP2Values.
-	self assert: ACP2SessionParams superclass equals: ACP2SessionSetupParams.
-	self assert: ACP2SessionResumeParams superclass equals: ACP2SessionSetupParams.
+	self assert: ACP2BaseSessionParams superclass equals: ACP2Values.
+	self assert: ACP2SessionParams superclass equals: ACP2BaseSessionParams.
+	self assert: ACP2SessionResumeParams superclass equals: ACP2BaseSessionParams.
 	self assert: ACP2PromptResponse superclass equals: ACP2Values
 ]
 

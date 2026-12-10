@@ -1,13 +1,13 @@
 "
 I represent the params of session/resume in ACP v2.
 
-Public API (besides what I inherit from ACP2SessionSetupParams):
+Public API (besides what I inherit from ACP2BaseSessionParams):
 - sessionId / sessionId: - the session to resume
 - replayFrom / replayFrom: - where conversation replay begins
 "
 Class {
 	#name : 'ACP2SessionResumeParams',
-	#superclass : 'ACP2SessionSetupParams',
+	#superclass : 'ACP2BaseSessionParams',
 	#category : 'ACP2-DataTypes',
 	#package : 'ACP2-DataTypes'
 }

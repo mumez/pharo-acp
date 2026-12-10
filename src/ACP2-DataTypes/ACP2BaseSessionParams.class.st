@@ -1,5 +1,5 @@
 "
-I am the common superclass of the request parameters that set up a session: session/new and session/resume.
+I am the abstract superclass of the request parameters that set up a session: session/new and session/resume.
 
 Responsibility:
 - I hold the fields both requests share: cwd, mcpServers, and systemPrompt
@@ -17,38 +17,38 @@ Public API:
 - systemPrompt / systemPrompt: - client-provided instructions, or nil
 "
 Class {
-	#name : 'ACP2SessionSetupParams',
+	#name : 'ACP2BaseSessionParams',
 	#superclass : 'ACP2Values',
 	#category : 'ACP2-DataTypes',
 	#package : 'ACP2-DataTypes'
 }
 
 { #category : 'accessing' }
-ACP2SessionSetupParams >> cwd [
+ACP2BaseSessionParams >> cwd [
 
 	^ self rawValues at: 'cwd' ifAbsent: []
 ]
 
 { #category : 'accessing' }
-ACP2SessionSetupParams >> cwd: aString [
+ACP2BaseSessionParams >> cwd: aString [
 
 	self rawValues at: 'cwd' put: aString
 ]
 
 { #category : 'accessing' }
-ACP2SessionSetupParams >> addMcpServer: anACP2McpServer [
+ACP2BaseSessionParams >> addMcpServer: anACP2McpServer [
 
 	self mcpServers: (self mcpServers , { anACP2McpServer })
 ]
 
 { #category : 'accessing' }
-ACP2SessionSetupParams >> addMcpServerBy: aBuilderBlock [
+ACP2BaseSessionParams >> addMcpServerBy: aBuilderBlock [
 
 	self addMcpServer: (ACP2McpServer buildBy: aBuilderBlock)
 ]
 
 { #category : 'accessing' }
-ACP2SessionSetupParams >> mcpServers [
+ACP2BaseSessionParams >> mcpServers [
 	"Array of ACP2McpServer. Reading does not set the field, so it stays omitted when unset."
 
 	^ self
@@ -58,7 +58,7 @@ ACP2SessionSetupParams >> mcpServers [
 ]
 
 { #category : 'accessing' }
-ACP2SessionSetupParams >> mcpServers: anArray [
+ACP2BaseSessionParams >> mcpServers: anArray [
 	"Names must be unique. Send a stdio or http server only when the agent advertises that transport in session.mcp."
 
 	self
@@ -68,20 +68,20 @@ ACP2SessionSetupParams >> mcpServers: anArray [
 ]
 
 { #category : 'accessing' }
-ACP2SessionSetupParams >> systemPrompt [
+ACP2BaseSessionParams >> systemPrompt [
 	"ACP2SystemPrompt, or nil. Send only when the agent advertises session.systemPrompt."
 
 	^ self rawValues at: 'systemPrompt' ifAbsent: []
 ]
 
 { #category : 'accessing' }
-ACP2SessionSetupParams >> systemPrompt: anACP2SystemPrompt [
+ACP2BaseSessionParams >> systemPrompt: anACP2SystemPrompt [
 
 	self rawValues at: 'systemPrompt' put: anACP2SystemPrompt
 ]
 
 { #category : 'instance creation' }
-ACP2SessionSetupParams class >> fromDictionary: aDictionary [
+ACP2BaseSessionParams class >> fromDictionary: aDictionary [
 
 	| instance |
 	instance := super fromDictionary: aDictionary.
@@ -92,7 +92,7 @@ ACP2SessionSetupParams class >> fromDictionary: aDictionary [
 ]
 
 { #category : 'converting' }
-ACP2SessionSetupParams >> asDictionary [
+ACP2BaseSessionParams >> asDictionary [
 
 	| dict |
 	dict := super asDictionary.

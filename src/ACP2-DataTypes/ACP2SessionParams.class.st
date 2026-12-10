@@ -1,12 +1,12 @@
 "
 I represent the params of session/new in ACP v2.
 
-Public API (besides what I inherit from ACP2SessionSetupParams):
+Public API (besides what I inherit from ACP2BaseSessionParams):
 - additionalDirectories / additionalDirectories: - additional workspace roots
 "
 Class {
 	#name : 'ACP2SessionParams',
-	#superclass : 'ACP2SessionSetupParams',
+	#superclass : 'ACP2BaseSessionParams',
 	#category : 'ACP2-DataTypes',
 	#package : 'ACP2-DataTypes'
 }
