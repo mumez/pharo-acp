@@ -221,6 +221,26 @@ ACP2CapabilitiesTest >> testInitializeResponseAuthMethodsAreTyped [
 ]
 
 { #category : 'tests - auth methods' }
+ACP2CapabilitiesTest >> testInitializeResponseAuthMethodsSkipNonDictionaryEntries [
+
+	| methods |
+	methods := (ACP2InitializeResponse fromDictionary: { ('authMethods' -> {
+				             {
+					             ('methodId' -> 'oauth').
+					             ('name' -> 'OAuth') } asDictionary.
+				             'junk'.
+				             {
+					             ('methodId' -> 'login').
+					             ('name' -> 'Login') } asDictionary }) } asDictionary)
+		           authMethods.
+	self assert: methods size equals: 2.
+	self assert: (methods allSatisfy: [ :each | each class = ACP2AuthMethod ]).
+	self
+		assert: (methods collect: [ :each | each methodId ]) asArray
+		equals: #( 'oauth' 'login' )
+]
+
+{ #category : 'tests - auth methods' }
 ACP2CapabilitiesTest >> testInitializeResponseAuthMethodsEmptyWhenMissingOrNil [
 
 	self assert: ACP2InitializeResponse new authMethods equals: #(  ).

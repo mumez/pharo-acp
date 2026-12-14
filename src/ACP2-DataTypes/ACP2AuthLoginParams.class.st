@@ -35,6 +35,8 @@ ACP2AuthLoginParams >> methodId: aString [
 
 { #category : 'accessing' }
 ACP2AuthLoginParams >> method: anAuthMethod [
+	"anAuthMethod must not be nil: it is one of the advertised ACP2AuthMethods.
+	A nil fails here, rather than sending an auth/login without a methodId."
 
 	self methodId: anAuthMethod methodId
 ]
