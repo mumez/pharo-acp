@@ -177,9 +177,11 @@ ACP2CapabilitiesTest >> testInitializeResponseLoginSupportedWithAuthMethods [
 
 	| resp |
 	resp := ACP2InitializeResponse fromDictionary: { ('authMethods' -> { {
-				         ('id' -> 'oauth').
+				         ('methodId' -> 'oauth').
 				         ('name' -> 'OAuth') } asDictionary }) } asDictionary.
 	self assert: resp authMethods size equals: 1.
+	self assert: resp authMethods first class equals: ACP2AuthMethod.
+	self assert: resp authMethods first methodId equals: 'oauth'.
 	self assert: resp isLoginSupported.
 	self assert: resp isLogoutSupported
 ]
@@ -192,6 +194,44 @@ ACP2CapabilitiesTest >> testInitializeResponseNoAuthMethods [
 			 { ('authMethods' -> #(  )) } asDictionary) isLogoutSupported.
 	self deny: (ACP2InitializeResponse fromDictionary:
 			 { ('authMethods' -> nil) } asDictionary) isLogoutSupported
+]
+
+{ #category : 'tests - auth methods' }
+ACP2CapabilitiesTest >> testInitializeResponseAuthMethodsAreTyped [
+
+	| resp methods |
+	resp := ACP2InitializeResponse fromDictionary:
+		        { ('authMethods' -> {
+			         {
+				         ('type' -> 'agent').
+				         ('methodId' -> 'oauth').
+				         ('name' -> 'OAuth') } asDictionary.
+			         {
+				         ('type' -> 'terminal').
+				         ('methodId' -> 'login').
+				         ('name' -> 'Login').
+				         ('args' -> #( '--login' )) } asDictionary }) }
+			        asDictionary.
+	methods := resp authMethods.
+	self assert: methods size equals: 2.
+	self assert: (methods allSatisfy: [ :each | each class = ACP2AuthMethod ]).
+	self assert: methods first isAgent.
+	self assert: methods second isTerminal.
+	self assert: methods second args equals: #( '--login' )
+]
+
+{ #category : 'tests - auth methods' }
+ACP2CapabilitiesTest >> testInitializeResponseAuthMethodsEmptyWhenMissingOrNil [
+
+	self assert: ACP2InitializeResponse new authMethods equals: #(  ).
+	self
+		assert: (ACP2InitializeResponse fromDictionary:
+				 { ('authMethods' -> nil) } asDictionary) authMethods
+		equals: #(  ).
+	self
+		assert: (ACP2InitializeResponse fromDictionary:
+				 { ('authMethods' -> 'oauth') } asDictionary) authMethods
+		equals: #(  )
 ]
 
 { #category : 'tests - client' }

@@ -633,6 +633,28 @@ ACP2ClientConnectionTest >> testLoginBySendsCorrectRequest [
 ]
 
 { #category : 'tests' }
+ACP2ClientConnectionTest >> testLoginByWithAuthMethodSendsMethodId [
+
+	| request sem authMethod |
+	authMethod := ACP2AuthMethod fromDictionary: {
+			              ('type' -> 'agent').
+			              ('methodId' -> 'oauth').
+			              ('name' -> 'OAuth') } asDictionary.
+	sem := Semaphore new.
+	connection startReadLoop.
+	[
+	clientConnection loginBy: [ :p | p method: authMethod ].
+	sem signal ] forkAt: Processor userBackgroundPriority.
+	request := agentTransport readMessage.
+	self assert: (request at: 'method') equals: 'auth/login'.
+	self
+		assert: (request at: 'params')
+		equals: { ('methodId' -> 'oauth') } asDictionary.
+	self respondEmptyResultTo: request.
+	sem wait
+]
+
+{ #category : 'tests' }
 ACP2ClientConnectionTest >> testSetConfigOptionByReturnsTypedResponse [
 
 	| request sem response |

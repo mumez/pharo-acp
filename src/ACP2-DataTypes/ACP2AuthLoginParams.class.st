@@ -6,11 +6,13 @@ Responsibility:
 
 Collaborators:
 - ACP2ClientConnection: builds me via #loginBy:
+- ACP2AuthMethod: an advertised method; #method: takes its methodId
 - ACP2Request: converts me to the request params dictionary
 - ACP2Values: my superclass
 
 Public API:
 - methodId / methodId: - the ID of the advertised authentication method
+- method: - set methodId from an ACP2AuthMethod (e.g. one from ACP2InitializeResponse>>authMethods); only methodId is sent
 "
 Class {
 	#name : 'ACP2AuthLoginParams',
@@ -29,4 +31,10 @@ ACP2AuthLoginParams >> methodId [
 ACP2AuthLoginParams >> methodId: aString [
 
 	self rawValues at: 'methodId' put: aString
+]
+
+{ #category : 'accessing' }
+ACP2AuthLoginParams >> method: anAuthMethod [
+
+	self methodId: anAuthMethod methodId
 ]

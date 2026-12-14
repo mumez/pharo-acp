@@ -1061,3 +1061,158 @@ ACP2DataTypesTest >> testCancelTerminalParamsAsDictionary [
 	self assert: (dict at: 'sessionId') equals: 's1'.
 	self assert: (dict at: 'terminalId') equals: 'dev'
 ]
+
+{ #category : 'tests - auth method' }
+ACP2DataTypesTest >> testAuthMethodAgent [
+
+	| method |
+	method := ACP2AuthMethod fromDictionary: {
+			          ('type' -> 'agent').
+			          ('methodId' -> 'oauth').
+			          ('name' -> 'OAuth').
+			          ('description' -> 'Sign in with **OAuth**') } asDictionary.
+	self assert: method methodId equals: 'oauth'.
+	self assert: method name equals: 'OAuth'.
+	self assert: method description equals: 'Sign in with **OAuth**'.
+	self assert: method type equals: 'agent'.
+	self assert: method isAgent.
+	self deny: method isTerminal.
+	self deny: method isCustom
+]
+
+{ #category : 'tests - auth method' }
+ACP2DataTypesTest >> testAuthMethodAsDictionaryRoundTrips [
+
+	| raw dict |
+	raw := {
+		       ('type' -> 'terminal').
+		       ('methodId' -> 'login').
+		       ('name' -> 'Login').
+		       ('args' -> #( '--login' )).
+		       ('env' -> { {
+			         ('name' -> 'MODE').
+			         ('value' -> 'tty') } asDictionary }).
+		       ('futureField' -> 42) } asDictionary.
+	dict := (ACP2AuthMethod fromDictionary: raw copy) asDictionary.
+	self assert: dict equals: raw
+]
+
+{ #category : 'tests - auth method' }
+ACP2DataTypesTest >> testAuthMethodCustomType [
+
+	| method |
+	method := ACP2AuthMethod fromDictionary: {
+			          ('type' -> '_vendor').
+			          ('methodId' -> 'sso').
+			          ('name' -> 'SSO') } asDictionary.
+	self assert: method isCustom.
+	self deny: method isAgent.
+	self deny: method isTerminal
+]
+
+{ #category : 'tests - auth method' }
+ACP2DataTypesTest >> testAuthMethodEnvDictionaryUsesLastValue [
+
+	| method |
+	method := ACP2AuthMethod fromDictionary: {
+			          ('type' -> 'terminal').
+			          ('methodId' -> 'login').
+			          ('name' -> 'Login').
+			          ('env' -> {
+				           {
+					           ('name' -> 'MODE').
+					           ('value' -> 'first') } asDictionary.
+				           {
+					           ('name' -> 'TOKEN').
+					           ('value' -> 'abc') } asDictionary.
+				           {
+					           ('name' -> 'MODE').
+					           ('value' -> 'last') } asDictionary }) } asDictionary.
+	self assert: method env size equals: 3.
+	self assert: method envDictionary size equals: 2.
+	self assert: (method envDictionary at: 'MODE') equals: 'last'.
+	self assert: (method envDictionary at: 'TOKEN') equals: 'abc'
+]
+
+{ #category : 'tests - auth method' }
+ACP2DataTypesTest >> testAuthMethodTerminal [
+
+	| method |
+	method := ACP2AuthMethod fromDictionary: {
+			          ('type' -> 'terminal').
+			          ('methodId' -> 'login').
+			          ('name' -> 'Login').
+			          ('args' -> #( '--login' '--verbose' )).
+			          ('env' -> {
+				           {
+					           ('name' -> 'MODE').
+					           ('value' -> 'tty') } asDictionary.
+				           {
+					           ('name' -> 'MODE').
+					           ('value' -> 'pty') } asDictionary }) } asDictionary.
+	self assert: method isTerminal.
+	self deny: method isAgent.
+	self deny: method isCustom.
+	self assert: method args equals: #( '--login' '--verbose' ).
+	self assert: method env size equals: 2.
+	self assert: (method env allSatisfy: [ :each | each class = ACP2EnvVariable ]).
+	self assert: (method env collect: [ :each | each value ]) asArray equals: #( 'tty' 'pty' )
+]
+
+{ #category : 'tests - auth method' }
+ACP2DataTypesTest >> testAuthMethodTerminalDefaultsWithoutArgsAndEnv [
+
+	| method |
+	method := ACP2AuthMethod fromDictionary: {
+			          ('type' -> 'terminal').
+			          ('methodId' -> 'login').
+			          ('name' -> 'Login') } asDictionary.
+	self assert: method args equals: #(  ).
+	self assert: method env equals: #(  ).
+	self assert: method envDictionary isEmpty.
+	self assert: method description isNil
+]
+
+{ #category : 'tests - auth method' }
+ACP2DataTypesTest >> testAuthMethodUnknownType [
+
+	| raw method |
+	raw := {
+		       ('type' -> 'device_code').
+		       ('methodId' -> 'device').
+		       ('name' -> 'Device') } asDictionary.
+	method := ACP2AuthMethod fromDictionary: raw copy.
+	self deny: method isAgent.
+	self deny: method isTerminal.
+	self deny: method isCustom.
+	self assert: method methodId equals: 'device'.
+	self assert: method name equals: 'Device'.
+	self assert: method rawValues equals: raw
+]
+
+{ #category : 'tests - auth method' }
+ACP2DataTypesTest >> testAuthMethodWithoutTypeIsAgent [
+	"A v1-style auth method without a type is an agent method; type is not added."
+
+	| method |
+	method := ACP2AuthMethod fromDictionary: {
+			          ('methodId' -> 'oauth').
+			          ('name' -> 'OAuth') } asDictionary.
+	self assert: method isAgent.
+	self deny: method isTerminal.
+	self deny: method isCustom.
+	self deny: (method rawValues includesKey: 'type').
+	self deny: (method asDictionary includesKey: 'type')
+]
+
+{ #category : 'tests - leaf options' }
+ACP2DataTypesTest >> testAuthLoginParamsMethodSetsMethodId [
+
+	| method dict |
+	method := ACP2AuthMethod fromDictionary: {
+			          ('type' -> 'agent').
+			          ('methodId' -> 'oauth').
+			          ('name' -> 'OAuth') } asDictionary.
+	dict := (ACP2AuthLoginParams buildBy: [ :p | p method: method ]) asDictionary.
+	self assert: dict equals: { ('methodId' -> 'oauth') } asDictionary
+]
