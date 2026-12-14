@@ -29,9 +29,13 @@ ACP2InitializeResponse >> capabilities: anObject [
 
 { #category : 'accessing' }
 ACP2InitializeResponse >> authMethods [
-	"Raw authentication method dictionaries; empty when the agent advertises none."
+	"ACP2AuthMethod instances; empty when authMethods is absent, null or not an array.
+	Like valuesAt:typed:in:, but an absent field is not written back into rawValues."
 
-	^ (self rawValues at: 'authMethods' ifAbsent: [ nil ]) ifNil: [ #(  ) ]
+	^ self
+		  dataTypeValuesFromRawArrayLikeValue:
+		  (self rawValues at: 'authMethods' ifAbsent: [ #(  ) ])
+		  for: ACP2AuthMethod
 ]
 
 { #category : 'testing' }
