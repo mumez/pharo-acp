@@ -239,23 +239,10 @@ ACP2ConnectionTest >> testNextIdIsMonotonicallyIncreasing [
 { #category : 'tests - request response' }
 ACP2ConnectionTest >> testRequestErrorResponse [
 
-	| sem caught request |
-	caught := nil.
-	sem := Semaphore new.
-	clientConnection startReadLoop.
-	[
-		[ clientConnection sendRequest: 'fail' params: Dictionary new ]
-			on: ACP2RequestError
-			do: [ :e | caught := e ].
-		sem signal
-	] forkAt: Processor userBackgroundPriority.
-	request := agentTransport readMessage.
-	self agentRespondTo: request withError: {
-		'code' -> -32601.
-		'message' -> 'Method not found'
-	} asDictionary.
-	sem wait.
-	self assert: caught isNotNil.
+	| caught |
+	caught := self requestErrorAnsweredWith: {
+			          ('code' -> -32601).
+			          ('message' -> 'Method not found') } asDictionary.
 	self assert: caught code equals: -32601
 ]
 

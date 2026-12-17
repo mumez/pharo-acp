@@ -146,18 +146,7 @@ ACP2SessionUpdateTest >> testUsageUpdate [
 	self assert: update isUsageUpdate.
 	self assert: update cost equals: 0.05.
 	self assert: update size equals: 1024.
-	self assert: update used equals: 512
-]
-
-{ #category : 'tests' }
-ACP2SessionUpdateTest >> testUsageUpdateWithValuesHasKeys [
-
-	| update |
-	update := ACP2SessionUpdate fromDictionary: {
-		          ('sessionUpdate' -> 'usage_update').
-		          ('cost' -> 0.05).
-		          ('size' -> 1024).
-		          ('used' -> 512) } asDictionary.
+	self assert: update used equals: 512.
 	self assert: update hasUsed.
 	self assert: update hasSize.
 	self assert: update hasCost
