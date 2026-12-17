@@ -23,6 +23,7 @@ Public API:
   nil for any other kind
 - content / messageId / compactionId - shared fields of chunk kinds (e.g. session_message_chunk, compaction_summary_chunk)
 - state / stopReason - shortcuts into a state_update
+- used / size / cost - fields of a usage_update; hasUsed / hasSize / hasCost tell an omitted field (unchanged) from a null one (cleared)
 
 Implementation Points:
 - I keep the raw dictionary; typed views are built on demand from the same rawValues
@@ -199,20 +200,50 @@ ACP2SessionUpdate >> updatedAt [
 
 { #category : 'accessing' }
 ACP2SessionUpdate >> cost [
+	"Cumulative session cost of a usage_update (nil when omitted or null).
+	The field is a patch: omitted keeps the previous value, null clears it, a value replaces it.
+	The value does not exist for the session until an update sets it. Use #hasCost to tell omitted from null."
 
 	^ self rawValues at: 'cost' ifAbsent: []
 ]
 
+{ #category : 'testing' }
+ACP2SessionUpdate >> hasCost [
+	"True when this update carries the cost field, even with a null value (which clears it)."
+
+	^ self rawValues includesKey: 'cost'
+]
+
 { #category : 'accessing' }
 ACP2SessionUpdate >> size [
+	"Total context window size in tokens of a usage_update (nil when omitted or null).
+	The field is a patch: omitted keeps the previous value, null clears it, a value replaces it.
+	The value does not exist for the session until an update sets it. Use #hasSize to tell omitted from null."
 
 	^ self rawValues at: 'size' ifAbsent: []
 ]
 
+{ #category : 'testing' }
+ACP2SessionUpdate >> hasSize [
+	"True when this update carries the size field, even with a null value (which clears it)."
+
+	^ self rawValues includesKey: 'size'
+]
+
 { #category : 'accessing' }
 ACP2SessionUpdate >> used [
+	"Tokens currently in context of a usage_update (nil when omitted or null).
+	The field is a patch: omitted keeps the previous value, null clears it, a value replaces it.
+	The value does not exist for the session until an update sets it. Use #hasUsed to tell omitted from null."
 
 	^ self rawValues at: 'used' ifAbsent: []
+]
+
+{ #category : 'testing' }
+ACP2SessionUpdate >> hasUsed [
+	"True when this update carries the used field, even with a null value (which clears it)."
+
+	^ self rawValues includesKey: 'used'
 ]
 
 { #category : 'accessing' }
