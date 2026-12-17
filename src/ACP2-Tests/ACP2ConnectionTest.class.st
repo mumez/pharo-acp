@@ -32,6 +32,24 @@ ACP2ConnectionTest >> agentRespondTo: aRequest withError: anErrorDict [
 ]
 
 { #category : 'helpers' }
+ACP2ConnectionTest >> requestErrorAnsweredWith: anErrorDict [
+	"Send a request, let the agent answer it with anErrorDict, and return the ACP2RequestError the caller caught."
+
+	| sem caught |
+	sem := Semaphore new.
+	clientConnection startReadLoop.
+	[
+		[ clientConnection sendRequest: 'fail' params: Dictionary new ]
+			on: ACP2RequestError
+			do: [ :e | caught := e ].
+		sem signal ] forkAt: Processor userBackgroundPriority.
+	self agentRespondTo: agentTransport readMessage withError: anErrorDict.
+	sem wait.
+	self assert: caught isNotNil.
+	^ caught
+]
+
+{ #category : 'helpers' }
 ACP2ConnectionTest >> addBlockingHandlerNamed: aMethodName started: startedSemaphore release: releaseSemaphore [
 	"Register a request handler that signals startedSemaphore and then blocks until releaseSemaphore is signaled."
 
@@ -221,24 +239,29 @@ ACP2ConnectionTest >> testNextIdIsMonotonicallyIncreasing [
 { #category : 'tests - request response' }
 ACP2ConnectionTest >> testRequestErrorResponse [
 
-	| sem caught request |
-	caught := nil.
-	sem := Semaphore new.
-	clientConnection startReadLoop.
-	[
-		[ clientConnection sendRequest: 'fail' params: Dictionary new ]
-			on: ACP2RequestError
-			do: [ :e | caught := e ].
-		sem signal
-	] forkAt: Processor userBackgroundPriority.
-	request := agentTransport readMessage.
-	self agentRespondTo: request withError: {
-		'code' -> -32601.
-		'message' -> 'Method not found'
-	} asDictionary.
-	sem wait.
-	self assert: caught isNotNil.
+	| caught |
+	caught := self requestErrorAnsweredWith: {
+			          ('code' -> -32601).
+			          ('message' -> 'Method not found') } asDictionary.
 	self assert: caught code equals: -32601
+]
+
+{ #category : 'tests - request response' }
+ACP2ConnectionTest >> testRequestErrorResponseKeepsUnknownDataKeys [
+	"error.data is kept as received: keys no known error data type defines are not dropped."
+
+	| data |
+	data := (self requestErrorAnsweredWith: {
+			         ('code' -> -32000).
+			         ('message' -> 'Quota exceeded').
+			         ('data' -> {
+				          ('quotaId' -> 'tokens-daily').
+				          ('retryAfterSeconds' -> 3600).
+				          ('vendorDetail' -> { ('plan' -> 'free') } asDictionary) }
+				          asDictionary) } asDictionary) data.
+	self assert: data keys asSet equals: #( 'quotaId' 'retryAfterSeconds' 'vendorDetail' ) asSet.
+	self assert: (data at: 'retryAfterSeconds') equals: 3600.
+	self assert: ((data at: 'vendorDetail') at: 'plan') equals: 'free'
 ]
 
 { #category : 'tests - request response' }

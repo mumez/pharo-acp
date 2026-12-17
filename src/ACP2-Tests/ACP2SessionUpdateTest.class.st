@@ -146,7 +146,43 @@ ACP2SessionUpdateTest >> testUsageUpdate [
 	self assert: update isUsageUpdate.
 	self assert: update cost equals: 0.05.
 	self assert: update size equals: 1024.
-	self assert: update used equals: 512
+	self assert: update used equals: 512.
+	self assert: update hasUsed.
+	self assert: update hasSize.
+	self assert: update hasCost
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testUsageUpdateOmittedFieldsAreAbsent [
+	"An omitted field leaves the previous value unchanged, so it is not present."
+
+	| update |
+	update := ACP2SessionUpdate fromDictionary:
+		          { ('sessionUpdate' -> 'usage_update') } asDictionary.
+	self deny: update hasUsed.
+	self deny: update hasSize.
+	self deny: update hasCost.
+	self assert: update used isNil.
+	self assert: update size isNil.
+	self assert: update cost isNil
+]
+
+{ #category : 'tests' }
+ACP2SessionUpdateTest >> testUsageUpdateNullFieldsArePresent [
+	"A null field clears the value, so it is present even though its value is nil."
+
+	| update |
+	update := ACP2SessionUpdate fromDictionary: {
+		          ('sessionUpdate' -> 'usage_update').
+		          ('cost' -> nil).
+		          ('size' -> nil).
+		          ('used' -> nil) } asDictionary.
+	self assert: update hasUsed.
+	self assert: update hasSize.
+	self assert: update hasCost.
+	self assert: update used isNil.
+	self assert: update size isNil.
+	self assert: update cost isNil
 ]
 
 { #category : 'tests' }

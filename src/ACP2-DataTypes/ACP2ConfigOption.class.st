@@ -95,6 +95,13 @@ ACP2ConfigOption >> isThoughtLevelCategory [
 	^ self category = 'thought_level'
 ]
 
+{ #category : 'testing' }
+ACP2ConfigOption >> isSpeedCategory [
+	"A speed option: for a boolean, true is the faster setting; for a select, the options go from slowest to fastest."
+
+	^ self category = 'speed'
+]
+
 { #category : 'accessing' }
 ACP2ConfigOption >> beModelCategory [
 
@@ -120,5 +127,12 @@ ACP2ConfigOption >> beModeCategory [
 ACP2ConfigOption >> beThoughtLevelCategory [
 
 	self category: 'thought_level'.
+	^ self
+]
+
+{ #category : 'accessing' }
+ACP2ConfigOption >> beSpeedCategory [
+
+	self category: 'speed'.
 	^ self
 ]

@@ -954,7 +954,25 @@ ACP2DataTypesTest >> testConfigOptionCategoryMutators [
 	self assert: opt category equals: 'thought_level'.
 
 	opt beModelConfigCategory.
-	self assert: opt category equals: 'model_config'
+	self assert: opt category equals: 'model_config'.
+
+	opt beSpeedCategory.
+	self assert: opt category equals: 'speed'
+]
+
+{ #category : 'tests - config option' }
+ACP2DataTypesTest >> testConfigOptionSpeedCategory [
+
+	| speed model |
+	speed := ACP2ConfigOption fromDictionary: { ('category' -> 'speed') }
+		         asDictionary.
+	model := ACP2ConfigOption fromDictionary: { ('category' -> 'model') }
+		         asDictionary.
+
+	self assert: speed isSpeedCategory.
+	self deny: speed isModelCategory.
+	self deny: speed isThoughtLevelCategory.
+	self deny: model isSpeedCategory
 ]
 
 { #category : 'tests - config option' }
