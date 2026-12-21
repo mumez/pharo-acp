@@ -116,6 +116,53 @@ ACP2ClientTest >> testCancelQueriesAnswerFalseBeforeConnect [
 ]
 
 { #category : 'tests' }
+ACP2ClientTest >> testAuthStatusThroughFacadeIsGated [
+
+	| pair loopback |
+	self assert: (client respondsTo: #authStatus).
+	self assert: (client respondsTo: #authStatus:).
+	pair := ACP2TestTransport loopbackPair.
+	loopback := ACP2Connection on: pair first.
+	[
+	client clientConnection: (ACP2ClientConnection on: loopback handler: ACP2MockHandler new).
+	self assertAuthStatusRejectedThroughFacade.
+	"Nothing was sent: a notification sent now is the first message the agent reads."
+	client cancelBy: [ :p | p sessionId: 'sess-001' ].
+	self assertNextMessageFrom: pair second hasMethod: 'session/cancel' ] ensure: [ loopback close ]
+]
+
+{ #category : 'helpers' }
+ACP2ClientTest >> assertAuthStatusRejectedThroughFacade [
+	"Both facade variants signal invalidParams before sending, since the agent advertised no auth.status."
+
+	self
+		should: [ client authStatus ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e |
+			self assert: e isInvalidParams.
+			self assert: e messageText equals: 'Auth status not advertised by the agent' ].
+	self
+		should: [ client authStatus: { ('_meta' -> Dictionary new) } asDictionary ]
+		raise: ACP2RequestError
+		withExceptionDo: [ :e | self assert: e isInvalidParams ]
+]
+
+{ #category : 'helpers' }
+ACP2ClientTest >> assertNextMessageFrom: anAgentTransport hasMethod: aMethodName [
+	"Read one message on a separate process, failing (and stopping the reader) after 2 seconds."
+
+	| received message reader |
+	received := Semaphore new.
+	reader := [
+	          message := anAgentTransport readMessage.
+	          received signal ] fork.
+	(received waitTimeoutSeconds: 2) ifTrue: [
+		reader terminate.
+		self fail: 'No message from the client within 2 seconds' ].
+	self assert: (message at: 'method') equals: aMethodName
+]
+
+{ #category : 'tests' }
 ACP2ClientTest >> testCancelThroughFacadeIsGated [
 
 	| pair loopback |

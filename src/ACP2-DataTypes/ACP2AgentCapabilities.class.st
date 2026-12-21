@@ -8,8 +8,8 @@ Responsibility:
 Collaborators:
 - ACP2InitializeResponse: holds me under 'capabilities'
 - ACP2SessionCapabilities: the session capabilities and their extensions
-- ACP2AgentAuthCapabilities: authentication-related extension capabilities
-- ACP2ClientConnection: asks me before sending capability-gated requests (e.g. systemPrompt)
+- ACP2AgentAuthCapabilities: authentication-related capabilities (auth.status)
+- ACP2ClientConnection: asks me before sending capability-gated requests (e.g. systemPrompt, auth/status)
 - ACP2Values: my superclass
 
 Public API:
@@ -19,12 +19,14 @@ Public API:
 - isDeleteSupported / isAdditionalDirectoriesSupported / isSystemPromptSupported / isSystemPromptOverrideSupported
 - isImagePromptSupported / isAudioPromptSupported / isEmbeddedContextPromptSupported
 - isStdioMcpServersSupported / isHttpMcpServersSupported
+- isAuthStatusSupported - auth.status present: auth/status may be sent and auth/status_update may arrive
 - promptCapabilities / mcpCapabilities / systemPromptCapabilities - shortcuts into session, or nil
 
 Implementation Points:
 - Capabilities are presence-based: nil means not advertised, {} means advertised.
   They are therefore not lazily created and are serialized with includeNested:named:in:.
-- auth/login and auth/logout are advertised by ACP2InitializeResponse >> authMethods, not by auth.
+- auth/login and auth/logout are advertised by ACP2InitializeResponse >> authMethods, not by auth;
+  auth only advertises auth/status (auth.status).
 "
 Class {
 	#name : 'ACP2AgentCapabilities',
@@ -82,6 +84,12 @@ ACP2AgentCapabilities >> isAudioPromptSupported [
 ACP2AgentCapabilities >> isCloseSupported [
 
 	^ self isSessionSupported
+]
+
+{ #category : 'testing' }
+ACP2AgentCapabilities >> isAuthStatusSupported [
+
+	^ self auth notNil and: [ self auth isStatusSupported ]
 ]
 
 { #category : 'testing' }

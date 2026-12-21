@@ -4,6 +4,8 @@ Class {
 	#classVars : [
 		'ACP2MethodAuthLogin',
 		'ACP2MethodAuthLogout',
+		'ACP2MethodAuthStatus',
+		'ACP2MethodAuthStatusUpdate',
 		'ACP2MethodElicitationComplete',
 		'ACP2MethodElicitationCreate',
 		'ACP2MethodInitialize',
@@ -39,7 +41,8 @@ ACP2Constants class >> initializeAgentToClientMethods [
 	ACP2MethodSessionUpdate := 'session/update'.
 	ACP2MethodRequestPermission := 'session/request_permission'.
 	ACP2MethodElicitationCreate := 'elicitation/create'.
-	ACP2MethodElicitationComplete := 'elicitation/complete'
+	ACP2MethodElicitationComplete := 'elicitation/complete'.
+	ACP2MethodAuthStatusUpdate := 'auth/status_update'
 ]
 
 { #category : 'class initialization' }
@@ -57,7 +60,8 @@ ACP2Constants class >> initializeClientToAgentMethods [
 	ACP2MethodToolCallCancel := 'tool_call/cancel'.
 	ACP2MethodTerminalCancel := 'terminal/cancel'.
 	ACP2MethodAuthLogin := 'auth/login'.
-	ACP2MethodAuthLogout := 'auth/logout'
+	ACP2MethodAuthLogout := 'auth/logout'.
+	ACP2MethodAuthStatus := 'auth/status'
 ]
 
 { #category : 'class initialization' }

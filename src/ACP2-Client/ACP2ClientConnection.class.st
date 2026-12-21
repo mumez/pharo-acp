@@ -2,8 +2,9 @@
 I implement the ACP (Agent Client Protocol) v2 method layer on top of a bidirectional JSON-RPC connection.
 
 Responsibility:
-- I provide typed methods for every ACP v2 client-to-agent request: initialize, newSession, listSessions, resumeSession, closeSession, deleteSession, prompt, cancel, setConfigOption, login, logout, cancelToolCall, cancelTerminal
-- I register server-side callback handlers for agent-initiated requests: session updates, permission requests, and elicitation
+- I provide typed methods for every ACP v2 client-to-agent request: initialize, newSession, listSessions, resumeSession, closeSession, deleteSession, prompt, cancel, setConfigOption, login, logout, authStatus, cancelToolCall, cancelTerminal
+- I register server-side callback handlers for agent-initiated requests: session updates, permission requests, elicitation, and auth/status_update notifications
+- I send auth/status only when the agent advertises capabilities.auth.status; otherwise (including before initialize) I signal ACP2RequestError invalidParams: without sending anything
 - I remember the client capabilities sent in #initialize:, and reject elicitation requests for modes they do not advertise
 - I reject a systemPrompt on session/new or session/resume that the agent did not advertise (session.systemPrompt and its mode), or whose content is empty or not text-only, before sending it
 - I reject mcpServers on session/new or session/resume that repeat a server name, or use a stdio or http transport the agent did not advertise (session.mcp), before sending them; custom transports and command paths are left to the agent
@@ -12,7 +13,8 @@ Responsibility:
 
 Collaborators:
 - ACP2Connection: my underlying JSON-RPC engine; I call #sendRequest:params: and #sendNotification:params: on it
-- ACP2ClientHandler: I delegate incoming agent callbacks (sessionUpdate:, requestPermission:) to it
+- ACP2ClientHandler: I delegate incoming agent callbacks (sessionUpdate:, requestPermission:, authStatusUpdate:, ...) to it
+- ACP2AuthStatus: what I answer from auth/status and pass to the handler for auth/status_update
 - ACP2Request: I use it to construct method + params pairs for each ACP operation
 - ACP2Constants (SharedPool): I reference ACP method name constants
 - ACP2SessionState: one per session; I update it from session/update before delegating to the handler, and drop it (with its subagents' states) when closeSession: / deleteSession: succeeds
@@ -24,6 +26,7 @@ Public API and Key Messages:
 - #cancel: / #cancelBy: - cancel the current prompt (notification, no response)
 - #resumeSession: / #listSessions: / #logout: - remaining v2 session/auth lifecycle operations
 - #login: / #loginBy: - authenticate with one of the agent's advertised authMethods
+- #authStatus / #authStatus: - ask the agent whether the user is signed in (auth/status) and answer an ACP2AuthStatus; #authStatus: takes params with only _meta
 - #setConfigOption: / #setConfigOptionBy: - change a session config option; returns the agent's complete updated option list
 - #cancelToolCall: / #cancelToolCallBy: - cancel one tool call; signals ACP2RequestError (invalidParams) without sending unless the tool call currently advertises capabilities.cancel
 - #cancelTerminal: / #cancelTerminalBy: - stop the process of one terminal; signals ACP2RequestError (invalidParams) without sending unless the terminal currently advertises capabilities.cancel
@@ -42,6 +45,7 @@ Internal Representation:
 Implementation Points:
 - Each ""By:"" variant accepts a builder block for constructing typed params objects
 - Handler registration happens at creation time via #registerHandlers
+- I do not keep the latest auth status: each auth/status answer and auth/status_update goes to the caller or the handler, which keeps it if it needs to. auth/status_update is delivered whether or not the agent advertised auth.status
 - Incoming session/update notifications are recorded in the state of their params' sessionId, then their 'update' payload is wrapped as ACP2SessionUpdate and passed to the handler
 - The state mutex is never held across a request send; a cancel check and its send are therefore not atomic, and the agent may still answer -32602
 - The gate fails closed: nothing is cancellable until a tool_call_update / terminal_update advertising cancel arrives, because session/new and session/resume responses carry no tool call or terminal state. Right after a resume, cancelling an item that is still running is rejected until the agent reports it again
@@ -86,6 +90,24 @@ ACP2ClientConnection >> agentInfo [
 ACP2ClientConnection >> agentInfo: anObject [
 
 	agentInfo := anObject
+]
+
+{ #category : 'api' }
+ACP2ClientConnection >> authStatus [
+
+	^ self authStatus: Dictionary new
+]
+
+{ #category : 'api' }
+ACP2ClientConnection >> authStatus: aParamsOrDictionary [
+	"Ask the agent for its authentication status (auth/status). aParamsOrDictionary carries only _meta.
+	Signal ACP2RequestError invalidParams: without sending anything unless the agent advertised auth.status."
+
+	| request result |
+	self ensureAuthStatusSupported.
+	request := ACP2Request authStatus: aParamsOrDictionary.
+	result := self connection sendRequest: request method params: request params.
+	^ ACP2AuthStatus fromDictionary: result
 ]
 
 { #category : 'api' }
@@ -386,6 +408,14 @@ ACP2ClientConnection >> isMcpTransportAllowed: aType [
 ]
 
 { #category : 'private' }
+ACP2ClientConnection >> ensureAuthStatusSupported [
+	"Clients MUST NOT send auth/status unless the agent advertised auth.status (nothing is advertised before initialize)."
+
+	self agentCapabilities isAuthStatusSupported ifTrue: [ ^ self ].
+	(ACP2RequestError invalidParams: 'Auth status not advertised by the agent') signal
+]
+
+{ #category : 'private' }
 ACP2ClientConnection >> validateMcpServer: aServerDictionary seenNames: aSet [
 	"Signal for a name already in aSet or an unadvertised transport; otherwise remember the name."
 
@@ -470,7 +500,16 @@ ACP2ClientConnection >> registerElicitationHandlers [
 ACP2ClientConnection >> registerHandlers [
 
 	self registerSessionHandlers.
-	self registerElicitationHandlers
+	self registerElicitationHandlers.
+	self registerAuthHandlers
+]
+
+{ #category : 'initialization' }
+ACP2ClientConnection >> registerAuthHandlers [
+
+	self connection messageProcessor addHandler: (JRPCBlockHandler
+			 methodName: ACP2MethodAuthStatusUpdate
+			 block: [ :params | self handler authStatusUpdate: (ACP2AuthStatus fromDictionary: params) ])
 ]
 
 { #category : 'initialization' }

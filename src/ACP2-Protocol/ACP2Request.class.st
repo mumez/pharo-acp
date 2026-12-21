@@ -10,7 +10,7 @@ Collaborators:
 - ACP2ClientConnection: creates me and passes my method/params to ACP2Connection
 
 Public API and Key Messages:
-- #initialize: / #newSession: / #prompt: / #cancel: / #setConfigOption: / #login: / #cancelToolCall: / #cancelTerminal: etc. - named constructors for each ACP operation
+- #initialize: / #newSession: / #prompt: / #cancel: / #setConfigOption: / #login: / #authStatus: / #cancelToolCall: / #cancelTerminal: etc. - named constructors for each ACP operation
 - #method / #params - accessors for the constructed values
 "
 Class {
@@ -26,6 +26,12 @@ Class {
 	#category : 'ACP2-Protocol',
 	#package : 'ACP2-Protocol'
 }
+
+{ #category : 'instance creation' }
+ACP2Request class >> authStatus: aParamsOrDictionary [
+
+	^ self method: ACP2MethodAuthStatus params: aParamsOrDictionary asDictionary
+]
 
 { #category : 'instance creation' }
 ACP2Request class >> cancel: aParamsOrDictionary [
