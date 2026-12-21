@@ -115,6 +115,19 @@ ACP2RequestTest >> testDeleteSessionFactory [
 ]
 
 { #category : 'tests' }
+ACP2RequestTest >> testSetSessionTitleFactory [
+
+	| request |
+	request := ACP2Request setSessionTitle: (ACP2SetSessionTitleParams buildBy: [ :p |
+			           p sessionId: 'abc'.
+			           p title: 'Renamed' ]).
+	self assert: request method equals: 'session/set_title'.
+	self
+		assert: request params
+		equals: { ('sessionId' -> 'abc'). ('title' -> 'Renamed') } asDictionary
+]
+
+{ #category : 'tests' }
 ACP2RequestTest >> testCloseSessionFactory [
 
 	| request |
