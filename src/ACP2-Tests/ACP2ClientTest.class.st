@@ -149,17 +149,8 @@ ACP2ClientTest >> assertAuthStatusRejectedThroughFacade [
 
 { #category : 'helpers' }
 ACP2ClientTest >> assertNextMessageFrom: anAgentTransport hasMethod: aMethodName [
-	"Read one message on a separate process, failing (and stopping the reader) after 2 seconds."
 
-	| received message reader |
-	received := Semaphore new.
-	reader := [
-	          message := anAgentTransport readMessage.
-	          received signal ] fork.
-	(received waitTimeoutSeconds: 2) ifTrue: [
-		reader terminate.
-		self fail: 'No message from the client within 2 seconds' ].
-	self assert: (message at: 'method') equals: aMethodName
+	self assert: (anAgentTransport readMessageOrFail at: 'method') equals: aMethodName
 ]
 
 { #category : 'tests' }

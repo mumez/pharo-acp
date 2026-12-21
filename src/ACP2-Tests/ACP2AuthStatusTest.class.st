@@ -121,15 +121,7 @@ ACP2AuthStatusTest >> agentNotifyAuthStatus: aParamsDictionary [
 ACP2AuthStatusTest >> agentReadMessage [
 	"Read the next message written by the client, failing instead of hanging if none arrives."
 
-	| message received reader |
-	received := Semaphore new.
-	reader := [
-	          message := self agentTransport readMessage.
-	          received signal ] fork.
-	(received waitTimeoutSeconds: 2) ifTrue: [
-		reader terminate.
-		self fail: 'No message from the client within 2 seconds' ].
-	^ message
+	^ self agentTransport readMessageOrFail
 ]
 
 { #category : 'helpers' }
