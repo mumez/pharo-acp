@@ -97,7 +97,7 @@ ACP2ClientTest >> testRespondsToCloseDeleteLogoutApi [
 ]
 
 { #category : 'tests' }
-ACP2ClientTest >> testRespondsToLoginConfigOptionAndItemCancelApi [
+ACP2ClientTest >> testRespondsToLoginConfigOptionSessionTitleAndItemCancelApi [
 
 	#( #login: #loginBy: #setConfigOption: #setConfigOptionBy: #setSessionTitle: #setSessionTitleBy:
 	   #cancelToolCall:
