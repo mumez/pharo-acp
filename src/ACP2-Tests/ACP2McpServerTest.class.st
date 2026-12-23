@@ -87,20 +87,13 @@ ACP2McpServerTest >> paramsClasses [
 ACP2McpServerTest >> requestSentBy: aBlock [
 	"Run aBlock in the background, answer its request, and return the request the agent received."
 
-	| request received done reader sender |
-	received := Semaphore new.
+	| request done sender |
 	done := Semaphore new.
 	connection readProcess ifNil: [ connection startReadLoop ].
-	reader := [
-	          request := agentTransport readMessage.
-	          received signal ] fork.
 	sender := [
 	          aBlock value.
 	          done signal ] forkAt: Processor userBackgroundPriority.
-	(received waitTimeoutSeconds: 2) ifTrue: [
-		reader terminate.
-		sender terminate.
-		self fail: 'No message from the client within 2 seconds' ].
+	request := [ agentTransport readMessageOrFail ] ifCurtailed: [ sender terminate ].
 	agentTransport writeMessage: {
 			('jsonrpc' -> '2.0').
 			('id' -> (request at: 'id')).

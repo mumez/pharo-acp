@@ -10,18 +10,22 @@ Collaborators:
 - ACP2SessionUpdate: passed to #sessionUpdate: on each agent progress notification
 - ACP2RequestPermission: passed to #requestPermission:; the method must return an ACP2RequestPermissionResponse
 - ACP2CreateElicitation / ACP2CompleteElicitation: passed to the elicitation callbacks
+- ACP2AuthStatus: passed to #authStatusUpdate:
 
 Public API and Key Messages:
 - #sessionUpdate: - called on each session/update notification (streaming progress); subclasses must implement
 - #requestPermission: - called when the agent requests user permission for a tool; defaults to auto-approving
 - #createElicitation: - ask the user for input (form or URL mode); must return an ACP2CreateElicitationResponse; default signals invalidParams (-32602)
 - #completeElicitation: - a URL-mode elicitation finished; default ignores it
+- #authStatusUpdate: - the agent's authentication status changed (auth/status_update); default ignores it
 
 Implementation Points:
 - Subclass and implement at minimum #sessionUpdate:
 - Override #requestPermission: only if interactive approval is required
 - To support elicitation, override #createElicitation: (and #completeElicitation: for URL mode) and advertise
   the implemented modes, e.g. initializeBy: [ :p | p capabilities elicitation enableForm ]
+- Override #authStatusUpdate: to keep or show the latest auth status; each one is a complete snapshot for the
+  whole connection that replaces the previous one. Do not log or send account name / email / organization.
 - See ACP2TranscriptHandler for a minimal concrete example
 "
 Class {
@@ -33,6 +37,14 @@ Class {
 	#category : 'ACP2-Client',
 	#package : 'ACP2-Client'
 }
+
+{ #category : 'agent-callbacks - auth' }
+ACP2ClientHandler >> authStatusUpdate: anACP2AuthStatus [
+	"Notification (auth/status_update) that the agent's authentication status changed. It may arrive at any
+	 time after initialize and is a complete snapshot that replaces any status received before."
+
+	^ self
+]
 
 { #category : 'agent-callbacks - elicitation' }
 ACP2ClientHandler >> completeElicitation: anACPCompleteElicitation [

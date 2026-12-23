@@ -22,6 +22,7 @@ Public API and Key Messages:
 - #setConfigOption: / #setConfigOptionBy: - change a session config option
 - #setSessionTitle: / #setSessionTitleBy: - rename a session (it need not be the active one); answers ACP2SetSessionTitleResponse holding the agent's normalized title. Requires #connect first. Rejected with ACP2RequestError (invalidParams) before sending unless the agent advertises session.title and sessionId and title are strings
 - #login: / #loginBy: - authenticate with an advertised auth method
+- #authStatus / #authStatus: - answer the agent's ACP2AuthStatus (auth/status); rejected with ACP2RequestError (invalidParams) before sending unless the agent advertises auth.status
 - #cancelToolCall: / #cancelToolCallBy: / #cancelTerminal: / #cancelTerminalBy: - cancel one tool call or terminal; rejected with ACP2RequestError (invalidParams) before sending unless it currently advertises capabilities.cancel
 - #canCancelToolCall:inSession: / #canCancelTerminal:inSession: / #canCancelSubagent:inSession: - whether an item currently advertises capabilities.cancel (e.g. to enable a Cancel button); false before #connect
 - #subagentCapabilitiesAt:inSession: - the latest capabilities of a subagent, or nil (also before #connect)
@@ -221,6 +222,18 @@ ACP2Client >> newSession: aParamsOrDictionary [
 ACP2Client >> newSessionBy: aBlock [
 
 	^ self clientConnection newSessionBy: aBlock
+]
+
+{ #category : 'api' }
+ACP2Client >> authStatus [
+
+	^ self clientConnection authStatus
+]
+
+{ #category : 'api' }
+ACP2Client >> authStatus: aParamsOrDictionary [
+
+	^ self clientConnection authStatus: aParamsOrDictionary
 ]
 
 { #category : 'api' }

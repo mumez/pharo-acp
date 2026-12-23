@@ -417,15 +417,7 @@ ACP2ClientConnectionTest >> advertiseElicitationForm [
 ACP2ClientConnectionTest >> agentReadMessage [
 	"Read the next message written by the client, failing instead of hanging if none arrives."
 
-	| message received reader |
-	received := Semaphore new.
-	reader := [
-	          message := agentTransport readMessage.
-	          received signal ] fork.
-	(received waitTimeoutSeconds: 2) ifTrue: [
-		reader terminate.
-		self fail: 'No message from the client within 2 seconds' ].
-	^ message
+	^ agentTransport readMessageOrFail
 ]
 
 { #category : 'helpers - elicitation' }

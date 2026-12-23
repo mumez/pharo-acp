@@ -56,12 +56,7 @@ ACP2SessionTitleTest >> agentAnswer: aRequest with: aResultOrErrorAssociation [
 ACP2SessionTitleTest >> agentReadMessage [
 	"Read the next message written by the client, failing instead of hanging if none arrives."
 
-	| message received |
-	received := self runInBackground: [ message := agentTransport readMessage ].
-	(received waitTimeoutSeconds: 2) ifTrue: [
-		self fail: 'No message from the client within 2 seconds' ].
-	self assertNoForkedError.
-	^ message
+	^ agentTransport readMessageOrFail
 ]
 
 { #category : 'helpers' }

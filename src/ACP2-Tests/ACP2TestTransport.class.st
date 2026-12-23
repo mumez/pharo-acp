@@ -74,6 +74,22 @@ ACP2TestTransport >> readMessage [
 ]
 
 { #category : 'operations' }
+ACP2TestTransport >> readMessageOrFail [
+	"Like readMessage, but fail the running test instead of hanging if no message arrives within 2 seconds.
+	 A close by the peer still answers nil, so it is not confused with a timeout."
+
+	| message received reader |
+	received := Semaphore new.
+	reader := [
+	          message := self readMessage.
+	          received signal ] fork.
+	(received waitTimeoutSeconds: 2) ifTrue: [
+		reader terminate.
+		TestResult failure signal: 'No message from the peer within 2 seconds' ].
+	^ message
+]
+
+{ #category : 'operations' }
 ACP2TestTransport >> writeMessage: aDictionary [
 
 	isClosed ifTrue: [ ACP2Error transportIsClosed signal ].

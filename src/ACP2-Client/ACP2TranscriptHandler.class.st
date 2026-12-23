@@ -10,15 +10,18 @@ Responsibility:
   written flush-left as they are (a markdown plan's content follows its indented 'plan <id> (markdown...):' line)
 - I keep the session's plans by planId, so that a plan_removed for a planId I never saw is ignored (nothing is written)
 - I approve every permission request with the 'allow' option and log it
+- I write each auth/status_update: its state, then one indented line per account with its label, description and
+  whether it is active. I never write an account's name, email or organization (personal data)
 
 Collaborators:
 - ACP2SessionUpdate and its typed views (ACP2Notice, ACP2CompactionUpdate, ACP2SubagentUpdate, ACP2SessionMessage,
   ACP2TerminalUpdate, ACP2TerminalOutputChunk, ACP2StateUpdate, ACP2PlanUpdate, ACP2PlanRemoved): what I describe
+- ACP2AuthStatus / ACP2AuthAccount: the auth status I describe
 - ACP2Client: uses me as its default handler
 
 Public API:
-- sessionUpdate: / requestPermission: - the agent callbacks
-- transcript: - write to another stream (e.g. a WriteStream in tests) instead of Transcript
+- sessionUpdate: / requestPermission: / authStatusUpdate: - the agent callbacks
+- transcript / transcript: - the stream I write to; set it to write to another stream (e.g. a WriteStream in tests) instead of Transcript
 - plans - a copy of the plans I know, as a Dictionary from planId to ACP2PlanUpdate
 
 Implementation Points:
@@ -39,6 +42,41 @@ Class {
 	#category : 'ACP2-Client',
 	#package : 'ACP2-Client'
 }
+
+{ #category : 'agent-callbacks - auth' }
+ACP2TranscriptHandler >> authStatusUpdate: anACP2AuthStatus [
+	"Write only the state and each account's label, description and active:
+	 name, email and organization SHOULD NOT be logged."
+
+	self show: 'Auth status update: ' , (self stringOf: anACP2AuthStatus printableState).
+	anACP2AuthStatus accounts do: [ :each | self showAuthAccount: each ].
+	self transcript flush
+]
+
+{ #category : 'private - showing' }
+ACP2TranscriptHandler >> showAuthAccount: anACP2AuthAccount [
+	"A label that is not a String is never written by its contents: it may carry personal data."
+
+	self showIndented: ('account: {1}{2}{3}' format: {
+				 (self stringOf: anACP2AuthAccount printableLabel).
+				 (self authAccountDescriptionSuffixOf: anACP2AuthAccount).
+				 (anACP2AuthAccount isActive
+					  ifTrue: [ ' (active)' ]
+					  ifFalse: [ '' ]) })
+]
+
+{ #category : 'private - showing' }
+ACP2TranscriptHandler >> authAccountDescriptionSuffixOf: anACP2AuthAccount [
+	"' - <description>', or '' when there is none. A description that is not a String is never written
+	 by its contents: it may carry personal data."
+
+	^ anACP2AuthAccount description
+		  ifNil: [ '' ]
+		  ifNotNil: [ :description |
+			  ' - ' , (description isString
+				   ifTrue: [ description ]
+				   ifFalse: [ '<non-string>' ]) ]
+]
 
 { #category : 'private - showing' }
 ACP2TranscriptHandler >> decodedTerminalData: aBase64String [
@@ -287,6 +325,12 @@ ACP2TranscriptHandler >> textOf: anACPContentBlock [
 ACP2TranscriptHandler >> textOfAll: aCollectionOfContentBlocks [
 
 	^ ' ' join: (aCollectionOfContentBlocks collect: [ :block | self textOf: block ])
+]
+
+{ #category : 'accessing' }
+ACP2TranscriptHandler >> transcript [
+
+	^ transcript
 ]
 
 { #category : 'accessing' }
