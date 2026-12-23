@@ -97,9 +97,10 @@ ACP2ClientTest >> testRespondsToCloseDeleteLogoutApi [
 ]
 
 { #category : 'tests' }
-ACP2ClientTest >> testRespondsToLoginConfigOptionAndItemCancelApi [
+ACP2ClientTest >> testRespondsToLoginConfigOptionSessionTitleAndItemCancelApi [
 
-	#( #login: #loginBy: #setConfigOption: #setConfigOptionBy: #cancelToolCall:
+	#( #login: #loginBy: #setConfigOption: #setConfigOptionBy: #setSessionTitle: #setSessionTitleBy:
+	   #cancelToolCall:
 	   #cancelToolCallBy: #cancelTerminal: #cancelTerminalBy: #canCancelToolCall:inSession:
 	   #canCancelTerminal:inSession: #canCancelSubagent:inSession:
 	   #subagentCapabilitiesAt:inSession: ) do: [ :selector |
