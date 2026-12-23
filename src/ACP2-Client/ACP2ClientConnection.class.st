@@ -2,10 +2,11 @@
 I implement the ACP (Agent Client Protocol) v2 method layer on top of a bidirectional JSON-RPC connection.
 
 Responsibility:
-- I provide typed methods for every ACP v2 client-to-agent request: initialize, newSession, listSessions, resumeSession, closeSession, deleteSession, prompt, cancel, setConfigOption, login, logout, cancelToolCall, cancelTerminal
+- I provide typed methods for every ACP v2 client-to-agent request: initialize, newSession, listSessions, resumeSession, closeSession, deleteSession, prompt, cancel, setConfigOption, setSessionTitle, login, logout, cancelToolCall, cancelTerminal
 - I register server-side callback handlers for agent-initiated requests: session updates, permission requests, and elicitation
 - I remember the client capabilities sent in #initialize:, and reject elicitation requests for modes they do not advertise
 - I reject a systemPrompt on session/new or session/resume that the agent did not advertise (session.systemPrompt and its mode), or whose content is empty or not text-only, before sending it
+- I reject session/set_title when the agent does not advertise session.title, or sessionId or title is missing or not a string, before sending it
 - I reject mcpServers on session/new or session/resume that repeat a server name, or use a stdio or http transport the agent did not advertise (session.mcp), before sending them; custom transports and command paths are left to the agent
 - I translate raw Dictionary results into typed ACP2DataTypes response objects
 - I track, per sessionId, which tool calls and terminals currently advertise capabilities.cancel (and each subagent's capabilities) from session/update notifications, and reject tool_call/cancel or terminal/cancel for an item that does not, before sending it
@@ -24,6 +25,7 @@ Public API and Key Messages:
 - #cancel: / #cancelBy: - cancel the current prompt (notification, no response)
 - #resumeSession: / #listSessions: / #logout: - remaining v2 session/auth lifecycle operations
 - #login: / #loginBy: - authenticate with one of the agent's advertised authMethods
+- #setSessionTitle: / #setSessionTitleBy: - rename a session, open on this connection or not (e.g. found with session/list); answers ACP2SetSessionTitleResponse holding the agent's normalized title. Signals ACP2RequestError (invalidParams) without sending unless the agent advertises session.title and sessionId and title are strings; blank titles are sent as is. Never touches the tracked session state
 - #setConfigOption: / #setConfigOptionBy: - change a session config option; returns the agent's complete updated option list
 - #cancelToolCall: / #cancelToolCallBy: - cancel one tool call; signals ACP2RequestError (invalidParams) without sending unless the tool call currently advertises capabilities.cancel
 - #cancelTerminal: / #cancelTerminalBy: - stop the process of one terminal; signals ACP2RequestError (invalidParams) without sending unless the terminal currently advertises capabilities.cancel
@@ -630,4 +632,38 @@ ACP2ClientConnection >> sessionStates [
 ACP2ClientConnection >> sessionStatesMutex [
 
 	^ sessionStatesMutex
+]
+
+{ #category : 'api' }
+ACP2ClientConnection >> setSessionTitle: aParamsOrDictionary [
+	"Rename a session (session/set_title) and answer the agent's stored title as
+	ACP2SetSessionTitleResponse. The session need not be open on this connection.
+	Signal ACP2RequestError invalidParams: without sending anything unless the agent advertises
+	session.title and sessionId and title are strings (see #validateSetSessionTitle:)."
+
+	| request result |
+	request := ACP2Request setSessionTitle: aParamsOrDictionary.
+	self validateSetSessionTitle: request params.
+	result := self connection sendRequest: request method params: request params.
+	^ ACP2SetSessionTitleResponse fromDictionary: result
+]
+
+{ #category : 'api - builder' }
+ACP2ClientConnection >> setSessionTitleBy: aBlock [
+
+	^ self setSessionTitle: (ACP2SetSessionTitleParams buildBy: aBlock)
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> validateSetSessionTitle: aParamsDictionary [
+	"Reject (-32602) a session/set_title the agent cannot accept, before sending it: the agent must
+	advertise session.title, and sessionId and title must be strings. Empty or blank titles are left
+	to the agent, which normalizes and may reject them."
+
+	self agentCapabilities isTitleSupported ifFalse: [
+		^ (ACP2RequestError invalidParams: 'Session title not advertised by the agent') signal ].
+	(aParamsDictionary at: 'sessionId' ifAbsent: [ nil ]) isString ifFalse: [
+		^ (ACP2RequestError invalidParams: 'Session title sessionId must be a string') signal ].
+	(aParamsDictionary at: 'title' ifAbsent: [ nil ]) isString ifFalse: [
+		^ (ACP2RequestError invalidParams: 'Session title title must be a string') signal ]
 ]

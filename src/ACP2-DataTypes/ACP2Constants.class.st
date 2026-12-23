@@ -16,6 +16,7 @@ Class {
 		'ACP2MethodSessionPrompt',
 		'ACP2MethodSessionResume',
 		'ACP2MethodSessionSetConfigOption',
+		'ACP2MethodSessionSetTitle',
 		'ACP2MethodSessionUpdate',
 		'ACP2MethodTerminalCancel',
 		'ACP2MethodToolCallCancel',
@@ -54,6 +55,7 @@ ACP2Constants class >> initializeClientToAgentMethods [
 	ACP2MethodSessionPrompt := 'session/prompt'.
 	ACP2MethodSessionCancel := 'session/cancel'.
 	ACP2MethodSessionSetConfigOption := 'session/set_config_option'.
+	ACP2MethodSessionSetTitle := 'session/set_title'.
 	ACP2MethodToolCallCancel := 'tool_call/cancel'.
 	ACP2MethodTerminalCancel := 'terminal/cancel'.
 	ACP2MethodAuthLogin := 'auth/login'.

@@ -20,6 +20,7 @@ Public API and Key Messages:
 - #newSession: / #newSessionBy: - start a new session
 - #cancel: / #cancelBy: - cancel the current prompt
 - #setConfigOption: / #setConfigOptionBy: - change a session config option
+- #setSessionTitle: / #setSessionTitleBy: - rename a session (it need not be the active one); answers ACP2SetSessionTitleResponse holding the agent's normalized title. Requires #connect first. Rejected with ACP2RequestError (invalidParams) before sending unless the agent advertises session.title and sessionId and title are strings
 - #login: / #loginBy: - authenticate with an advertised auth method
 - #cancelToolCall: / #cancelToolCallBy: / #cancelTerminal: / #cancelTerminalBy: - cancel one tool call or terminal; rejected with ACP2RequestError (invalidParams) before sending unless it currently advertises capabilities.cancel
 - #canCancelToolCall:inSession: / #canCancelTerminal:inSession: / #canCancelSubagent:inSession: - whether an item currently advertises capabilities.cancel (e.g. to enable a Cancel button); false before #connect
@@ -335,4 +336,16 @@ ACP2Client >> subagentCapabilitiesAt: aChildSessionId inSession: aSessionId [
 
 	^ self clientConnection ifNotNil: [ :c |
 		  c subagentCapabilitiesAt: aChildSessionId inSession: aSessionId ]
+]
+
+{ #category : 'api' }
+ACP2Client >> setSessionTitle: aParamsOrDictionary [
+
+	^ self clientConnection setSessionTitle: aParamsOrDictionary
+]
+
+{ #category : 'api - builder' }
+ACP2Client >> setSessionTitleBy: aBlock [
+
+	^ self clientConnection setSessionTitleBy: aBlock
 ]

@@ -16,7 +16,7 @@ Public API:
 - session / auth - typed sub-capabilities, or nil when not advertised
 - isSessionSupported - session present: session/new, list, resume, close, prompt, cancel, update are supported
 - isListSupported / isResumeSupported / isCloseSupported - same as isSessionSupported (baseline methods)
-- isDeleteSupported / isAdditionalDirectoriesSupported / isSystemPromptSupported / isSystemPromptOverrideSupported
+- isDeleteSupported / isTitleSupported / isAdditionalDirectoriesSupported / isSystemPromptSupported / isSystemPromptOverrideSupported
 - isImagePromptSupported / isAudioPromptSupported / isEmbeddedContextPromptSupported
 - isStdioMcpServersSupported / isHttpMcpServersSupported
 - promptCapabilities / mcpCapabilities / systemPromptCapabilities - shortcuts into session, or nil
@@ -178,4 +178,12 @@ ACP2AgentCapabilities >> systemPromptCapabilities [
 	"ACP2SessionSystemPromptCapabilities from session.systemPrompt, or nil when not advertised."
 
 	^ self session ifNotNil: [ :session | session systemPrompt ]
+]
+
+{ #category : 'testing' }
+ACP2AgentCapabilities >> isTitleSupported [
+	"Whether the client may rename sessions with session/set_title. Agents report titles
+	(session/list, session_info_update) whether or not they advertise this."
+
+	^ self session notNil and: [ self session isTitleSupported ]
 ]
