@@ -2,17 +2,18 @@
 I am the abstract superclass of the request parameters that set up a session: session/new and session/resume.
 
 Responsibility:
-- I hold the fields both requests share: cwd, mcpServers, and systemPrompt
+- I hold the fields both requests share: cwd, additionalDirectories, mcpServers, and systemPrompt
 
 Collaborators:
 - ACP2SessionParams, ACP2SessionResumeParams: my subclasses, one per request
 - ACP2McpServer: the elements of my mcpServers
 - ACP2SystemPrompt: my systemPrompt
-- ACP2ClientConnection: checks my mcpServers and systemPrompt against the agent's capabilities before sending me
+- ACP2ClientConnection: checks my additionalDirectories, mcpServers, and systemPrompt against the agent's capabilities before sending me
 - ACP2Values: my superclass
 
 Public API:
 - cwd / cwd: - working directory of the session
+- additionalDirectories / additionalDirectories: - additional workspace roots; omitted when unset
 - mcpServers / mcpServers: / addMcpServer: / addMcpServerBy: - MCP servers the agent connects to; omitted when unset
 - systemPrompt / systemPrompt: - client-provided instructions, or nil
 "
@@ -33,6 +34,19 @@ ACP2BaseSessionParams >> cwd [
 ACP2BaseSessionParams >> cwd: aString [
 
 	self rawValues at: 'cwd' put: aString
+]
+
+{ #category : 'accessing' }
+ACP2BaseSessionParams >> additionalDirectories [
+
+	^ self rawValues at: 'additionalDirectories' ifAbsent: [ #() ]
+]
+
+{ #category : 'accessing' }
+ACP2BaseSessionParams >> additionalDirectories: anArray [
+	"Absolute paths. Send only when the agent advertises session.additionalDirectories."
+
+	self rawValues at: 'additionalDirectories' put: anArray
 ]
 
 { #category : 'accessing' }

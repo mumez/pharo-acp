@@ -1,8 +1,5 @@
 "
-I represent the params of session/new in ACP v2.
-
-Public API (besides what I inherit from ACP2BaseSessionParams):
-- additionalDirectories / additionalDirectories: - additional workspace roots
+I represent the params of session/new in ACP v2. I add nothing to what I inherit from ACP2BaseSessionParams.
 "
 Class {
 	#name : 'ACP2SessionParams',
@@ -10,15 +7,3 @@ Class {
 	#category : 'ACP2-DataTypes',
 	#package : 'ACP2-DataTypes'
 }
-
-{ #category : 'accessing' }
-ACP2SessionParams >> additionalDirectories [
-
-	^ self rawValues at: 'additionalDirectories' ifAbsent: [ #() ]
-]
-
-{ #category : 'accessing' }
-ACP2SessionParams >> additionalDirectories: anArray [
-
-	self rawValues at: 'additionalDirectories' put: anArray
-]
