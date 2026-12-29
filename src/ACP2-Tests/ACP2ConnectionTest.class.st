@@ -599,6 +599,58 @@ ACP2ConnectionTest >> testIncomingRequestWithIntegerValuedFloatIdIsAccepted [
 ]
 
 { #category : 'tests - incoming' }
+ACP2ConnectionTest >> testIncomingRequestWithLargeIntegerIdIsAccepted [
+	"Integers are exact at any size, so one beyond 2^53 is echoed back unchanged."
+
+	| largeId response |
+	largeId := (2 raisedTo: 53) + 1.
+	clientConnection messageProcessor
+		addHandlerNamed: 'test/ping'
+		block: [ :params | { ('pong' -> true) } asDictionary ].
+	clientConnection startReadLoop.
+	self agentSendRequest: 'test/ping' id: largeId.
+	response := self agentReadMessage.
+	self assert: (response at: 'id') equals: largeId.
+	self assert: ((response at: 'result') at: 'pong')
+]
+
+{ #category : 'tests - incoming' }
+ACP2ConnectionTest >> testIncomingRequestWithLargestExactFloatIdIsAccepted [
+
+	| largestId response |
+	largestId := ((2 raisedTo: 53) - 1) asFloat.
+	clientConnection messageProcessor
+		addHandlerNamed: 'test/ping'
+		block: [ :params | { ('pong' -> true) } asDictionary ].
+	clientConnection startReadLoop.
+	{ largestId. largestId negated } do: [ :each |
+		self agentSendRequest: 'test/ping' id: each.
+		response := self agentReadMessage.
+		self assert: (response at: 'id') equals: each.
+		self assert: ((response at: 'result') at: 'pong') ]
+]
+
+{ #category : 'tests - incoming' }
+ACP2ConnectionTest >> testIncomingRequestWithInexactFloatIdIsRejected [
+	"From 2^53 on, two different ids can be read as the same Float."
+
+	| called response |
+	called := false.
+	clientConnection messageProcessor
+		addHandlerNamed: 'test/ping'
+		block: [ :params |
+			called := true.
+			Dictionary new ].
+	clientConnection startReadLoop.
+	{ (2 raisedTo: 53) asFloat. (2 raisedTo: 53) asFloat negated. 1.0e300 } do: [ :each |
+		self agentSendRequest: 'test/ping' id: each.
+		response := self agentReadMessage.
+		self assert: (response at: 'id') isNil.
+		self assert: ((response at: 'error') at: 'code') equals: -32600 ].
+	self deny: called
+]
+
+{ #category : 'tests - incoming' }
 ACP2ConnectionTest >> testIncomingRequestWithNonFiniteIdIsRejected [
 
 	| response |
