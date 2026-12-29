@@ -11,8 +11,11 @@ Public API:
 - type - the raw type string
 - isTerminal / isToolCall / isSubagent - type tests
 - terminalId - the terminal still running (type terminal)
-- toolCallId - the tool call still running (type tool_call)
+- toolCallId - the tool call that has not ended (type tool_call); it stays listed while pending or paused
 - sessionId - the child session still working (type subagent)
+
+Implementation Points:
+- An item leaves the list when its work ends or while foreground work waits for it, so its absence alone does not mean that it ended
 "
 Class {
 	#name : 'ACP2BackgroundWork',
