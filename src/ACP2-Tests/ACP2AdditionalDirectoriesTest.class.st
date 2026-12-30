@@ -199,6 +199,17 @@ ACP2AdditionalDirectoriesTest >> testNewSessionRejectsNonArrayDirectories [
 ]
 
 { #category : 'tests - connection' }
+ACP2AdditionalDirectoriesTest >> testNewSessionRejectsOrderedCollectionDirectories [
+
+	self agentAdvertisesAdditionalDirectories.
+	self
+		assertRejected: [
+			clientConnection newSession:
+				(self rawParamsWith: (OrderedCollection with: '/work/lib')) ]
+		message: 'Additional directories must be an array'
+]
+
+{ #category : 'tests - connection' }
 ACP2AdditionalDirectoriesTest >> testResumeSessionRejectsNonArrayDirectories [
 
 	self agentAdvertisesAdditionalDirectories.

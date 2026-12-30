@@ -303,9 +303,7 @@ ACP2ClientConnection >> newSession: aParamsOrDictionary [
 
 	| request result |
 	request := ACP2Request newSession: aParamsOrDictionary.
-	self validateSystemPromptIn: request params.
-	self validateMcpServersIn: request params.
-	self validateAdditionalDirectoriesIn: request params.
+	self validateForSessionRequest: request params.
 	result := self connection sendRequest: request method params: request params.
 	^ ACP2SessionSetupResponse fromDictionary: result
 ]
@@ -336,9 +334,7 @@ ACP2ClientConnection >> resumeSession: aParamsOrDictionary [
 
 	| request result |
 	request := ACP2Request resumeSession: aParamsOrDictionary.
-	self validateSystemPromptIn: request params.
-	self validateMcpServersIn: request params.
-	self validateAdditionalDirectoriesIn: request params.
+	self validateForSessionRequest: request params.
 	result := self connection sendRequest: request method params: request params.
 	^ ACP2SessionSetupResponse fromDictionary: result
 ]
@@ -429,11 +425,20 @@ ACP2ClientConnection >> validateAdditionalDirectoriesIn: aParamsDictionary [
 	| directories |
 	directories := aParamsDictionary at: 'additionalDirectories' ifAbsent: [ nil ].
 	directories ifNil: [ ^ self ].
-	(directories isString not and: [ directories isKindOf: SequenceableCollection ]) ifFalse: [
+	directories isArray ifFalse: [
 		^ (ACP2RequestError invalidParams: 'Additional directories must be an array') signal ].
 	(directories isEmpty or: [ self agentCapabilities isAdditionalDirectoriesSupported ]) ifFalse: [
 		^ (ACP2RequestError invalidParams:
 			   'Additional directories not advertised by the agent') signal ]
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> validateForSessionRequest: aParamsDictionary [
+	"Reject (-32602) params the agent cannot accept, before sending session/new or session/resume."
+
+	self validateSystemPromptIn: aParamsDictionary.
+	self validateMcpServersIn: aParamsDictionary.
+	self validateAdditionalDirectoriesIn: aParamsDictionary
 ]
 
 { #category : 'private' }
@@ -465,7 +470,7 @@ ACP2ClientConnection >> validateMcpServersIn: aParamsDictionary [
 	| servers seenNames |
 	servers := aParamsDictionary at: 'mcpServers' ifAbsent: [ nil ].
 	servers ifNil: [ ^ self ].
-	(servers isString not and: [ servers isKindOf: SequenceableCollection ]) ifFalse: [
+	servers isArray ifFalse: [
 		^ (ACP2RequestError invalidParams: 'MCP servers must be an array') signal ].
 	seenNames := Set new.
 	servers do: [ :each | self validateMcpServer: each seenNames: seenNames ]

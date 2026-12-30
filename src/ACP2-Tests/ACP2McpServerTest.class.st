@@ -281,6 +281,17 @@ ACP2McpServerTest >> testNewSessionRejectsNonArrayMcpServers [
 ]
 
 { #category : 'tests - connection' }
+ACP2McpServerTest >> testNewSessionRejectsOrderedCollectionMcpServers [
+
+	self
+		assertRejected: [
+			clientConnection newSession:
+				(self newSessionParamsWith: OrderedCollection new) ]
+		message: 'MCP servers must be an array'
+		data: nil
+]
+
+{ #category : 'tests - connection' }
 ACP2McpServerTest >> testNewSessionRejectsNonObjectMcpServer [
 
 	self
