@@ -131,6 +131,16 @@ ACP2Values >> trimNested: nestedValues named: propName in: aDictionary [
 ]
 
 { #category : 'private' }
+ACP2Values >> configOptionAt: aConfigId in: configOptions [
+	"Answer the ACP2ConfigOption whose configId is aConfigId, or nil.
+	Shared by the responses that hold config options."
+
+	^ configOptions
+		  detect: [ :each | each configId = aConfigId ]
+		  ifNone: [ nil ]
+]
+
+{ #category : 'private' }
 ACP2Values >> decode: propName as: valueClass [
 	"Replace the raw dictionary at propName with an instance of valueClass; drop an explicit null.
 	Leave the field absent when it is absent (presence-based fields are not lazily created)."

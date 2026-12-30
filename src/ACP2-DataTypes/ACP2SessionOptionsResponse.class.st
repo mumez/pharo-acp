@@ -34,9 +34,7 @@ ACP2SessionOptionsResponse >> configOptionAt: aConfigId [
 	"Answer the ACP2ConfigOption whose configId is aConfigId, or nil.
 	This is a snapshot: the values in the session/new or session/resume response are the ones that count."
 
-	^ self configOptions
-		  detect: [ :each | each configId = aConfigId ]
-		  ifNone: [ nil ]
+	^ self configOptionAt: aConfigId in: self configOptions
 ]
 
 { #category : 'accessing' }

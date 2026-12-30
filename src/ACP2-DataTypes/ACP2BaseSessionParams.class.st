@@ -131,10 +131,10 @@ ACP2BaseSessionParams >> asDictionary [
 ACP2BaseSessionParams >> addConfigOption: anACP2InitialConfigOption [
 	"Append an initial value. Add them in the order the agent lists its options:
 	choosing a model, for example, may change the choices of later options.
-	A nil configOptions counts as unset; any other value that is not an Array cannot be appended to."
+	If configOptions was set to anything but an Array (nil included), signal invalidParams, like the check before sending."
 
 	| current |
-	current := (self rawValues at: 'configOptions' ifAbsent: [ nil ]) ifNil: [ #(  ) ].
+	current := self rawValues at: 'configOptions' ifAbsent: [ #(  ) ].
 	current isArray ifFalse: [
 		^ (ACP2RequestError invalidParams: 'Session config options must be an array') signal ].
 	self configOptions: current , { anACP2InitialConfigOption }

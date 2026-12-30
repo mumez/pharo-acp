@@ -492,16 +492,22 @@ ACP2SessionOptionsTest >> testParamsOmitUnsetConfigOptions [
 ]
 
 { #category : 'tests - initial config options' }
-ACP2SessionOptionsTest >> testAddConfigOptionAfterNilStartsFresh [
+ACP2SessionOptionsTest >> testAddConfigOptionAfterNilIsRejected [
+	"An explicit nil is as invalid here as it is before sending."
 
-	| params |
+	| params error |
 	params := ACP2SessionParams new.
 	params configOptions: nil.
-	params addConfigOptionBy: [ :o |
-		o configId: 'brief'.
-		o booleanValue: true ].
-	self assert: params configOptions size equals: 1.
-	self assert: params configOptions first configId equals: 'brief'
+	error := [
+	         params addConfigOptionBy: [ :o |
+		         o configId: 'brief'.
+		         o booleanValue: true ].
+	         nil ]
+		         on: ACP2RequestError
+		         do: [ :e | e ].
+	self assert: error notNil.
+	self assert: error isInvalidParams.
+	self assert: params configOptions isNil
 ]
 
 { #category : 'tests - initial config options' }

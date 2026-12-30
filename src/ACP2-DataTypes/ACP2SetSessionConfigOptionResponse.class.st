@@ -30,7 +30,5 @@ ACP2SetSessionConfigOptionResponse >> configOptions [
 ACP2SetSessionConfigOptionResponse >> configOptionAt: aConfigId [
 	"Answer the updated ACP2ConfigOption whose configId is aConfigId, or nil."
 
-	^ self configOptions
-		  detect: [ :each | each configId = aConfigId ]
-		  ifNone: [ nil ]
+	^ self configOptionAt: aConfigId in: self configOptions
 ]

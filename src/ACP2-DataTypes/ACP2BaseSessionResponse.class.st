@@ -41,7 +41,5 @@ ACP2BaseSessionResponse >> configOptionAt: aConfigId [
 	The agent ignores initial values it cannot apply without an error: to see whether one was applied,
 	compare the currentValue of the answered option with the value that was sent."
 
-	^ self configOptions
-		  detect: [ :each | each configId = aConfigId ]
-		  ifNone: [ nil ]
+	^ self configOptionAt: aConfigId in: self configOptions
 ]

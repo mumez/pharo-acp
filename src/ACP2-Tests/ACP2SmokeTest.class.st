@@ -69,10 +69,7 @@ ACP2SmokeTest >> testFullProtocolFlow [
 	client connect.
 
 	"Step 1: Initialize"
-	initResult := client initializeBy: [ :params |
-		params info
-			name: 'pharo-acp-smoke-test';
-			version: '1.0.0' ].
+	initResult := self initializeClient.
 	self assert: initResult protocolVersion equals: 2.
 	self assert: initResult capabilities isSessionSupported.
 
