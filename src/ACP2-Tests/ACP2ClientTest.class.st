@@ -100,6 +100,7 @@ ACP2ClientTest >> testRespondsToCloseDeleteLogoutApi [
 ACP2ClientTest >> testRespondsToLoginConfigOptionSessionTitleAndItemCancelApi [
 
 	#( #login: #loginBy: #setConfigOption: #setConfigOptionBy: #setSessionTitle: #setSessionTitleBy:
+	   #querySessionOptions: #querySessionOptionsBy:
 	   #cancelToolCall:
 	   #cancelToolCallBy: #cancelTerminal: #cancelTerminalBy: #canCancelToolCall:inSession:
 	   #canCancelTerminal:inSession: #canCancelSubagent:inSession:

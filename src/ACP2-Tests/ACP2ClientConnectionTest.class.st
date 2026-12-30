@@ -568,7 +568,7 @@ ACP2ClientConnectionTest >> testInitializeRemembersClientCapabilities [
 ACP2ClientConnectionTest >> autoApproveConfigOptionsResult [
 
 	^ { ('configOptions' -> { {
-		     ('id' -> 'autoApprove').
+		     ('configId' -> 'autoApprove').
 		     ('name' -> 'Auto Approve').
 		     ('type' -> 'boolean').
 		     ('currentValue' -> true) } asDictionary }) } asDictionary

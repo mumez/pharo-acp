@@ -1,3 +1,25 @@
+"
+I represent one session configuration option the agent offers (SessionConfigOption), such as a model or a mode.
+
+Responsibility:
+- I decode the v2 keys: configId, name, description, category, type ('select' or 'boolean'), currentValue,
+  and, for a select, options (flat ACP2ConfigSelectOption or grouped ACP2ConfigSelectGroup)
+- I classify my category (model, model_config, mode, thought_level, speed)
+
+Collaborators:
+- ACP2BaseSessionResponse, ACP2SetSessionConfigOptionResponse, ACP2SessionOptionsResponse, ACP2SessionUpdate: hold me in configOptions
+- ACP2ConfigSelectOption, ACP2ConfigSelectGroup: the elements of my options
+- ACP2Values: my superclass
+
+Public API:
+- configId / name / description / type / currentValue - the option's fields
+- options - the choices of a select; an element with a groupId is a ACP2ConfigSelectGroup
+- isSelect / isBoolean - my type
+- category / category: / isModelCategory ... / beModelCategory ... - my category
+
+Implementation Points:
+- v2 names the option id configId and the group id groupId; the v1 keys id and group are not read
+"
 Class {
 	#name : 'ACP2ConfigOption',
 	#superclass : 'ACP2Values',
@@ -6,9 +28,9 @@ Class {
 }
 
 { #category : 'accessing' }
-ACP2ConfigOption >> id [
+ACP2ConfigOption >> configId [
 
-	^ self rawValues at: 'id' ifAbsent: []
+	^ self rawValues at: 'configId' ifAbsent: []
 ]
 
 { #category : 'accessing' }
@@ -50,10 +72,10 @@ ACP2ConfigOption >> currentValue [
 { #category : 'accessing' }
 ACP2ConfigOption >> options [
 
-	^ (self rawValues at: 'options' ifAbsent: [ #() ]) collect: [ :each |
+	^ ((self rawValues at: 'options' ifAbsent: [ nil ]) ifNil: [ #() ]) collect: [ :each |
 		each isDictionary
 			ifTrue: [
-				(each includesKey: 'group')
+				(each includesKey: 'groupId')
 					ifTrue: [ ACP2ConfigSelectGroup fromDictionary: each ]
 					ifFalse: [ ACP2ConfigSelectOption fromDictionary: each ] ]
 			ifFalse: [ each ] ]
