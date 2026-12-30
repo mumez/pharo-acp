@@ -9,6 +9,7 @@ Responsibility:
 - I reject a systemPrompt on session/new or session/resume that the agent did not advertise (session.systemPrompt and its mode), or whose content is empty or not text-only, before sending it
 - I reject session/set_title when the agent does not advertise session.title, or sessionId or title is missing or not a string, before sending it
 - I reject mcpServers on session/new or session/resume that repeat a server name, or use a stdio or http transport the agent did not advertise (session.mcp), before sending them; custom transports and command paths are left to the agent
+- I reject additionalDirectories on session/new or session/resume that are not an array, or are not empty although the agent did not advertise session.additionalDirectories, before sending them; the paths are left to the agent
 - I translate raw Dictionary results into typed ACP2DataTypes response objects
 - I track, per sessionId, which tool calls and terminals currently advertise capabilities.cancel (and each subagent's capabilities) from session/update notifications, and reject tool_call/cancel or terminal/cancel for an item that does not, before sending it
 
@@ -302,8 +303,7 @@ ACP2ClientConnection >> newSession: aParamsOrDictionary [
 
 	| request result |
 	request := ACP2Request newSession: aParamsOrDictionary.
-	self validateSystemPromptIn: request params.
-	self validateMcpServersIn: request params.
+	self validateForSessionRequest: request params.
 	result := self connection sendRequest: request method params: request params.
 	^ ACP2SessionSetupResponse fromDictionary: result
 ]
@@ -334,8 +334,7 @@ ACP2ClientConnection >> resumeSession: aParamsOrDictionary [
 
 	| request result |
 	request := ACP2Request resumeSession: aParamsOrDictionary.
-	self validateSystemPromptIn: request params.
-	self validateMcpServersIn: request params.
+	self validateForSessionRequest: request params.
 	result := self connection sendRequest: request method params: request params.
 	^ ACP2SessionSetupResponse fromDictionary: result
 ]
@@ -418,6 +417,31 @@ ACP2ClientConnection >> ensureAuthStatusSupported [
 ]
 
 { #category : 'private' }
+ACP2ClientConnection >> validateAdditionalDirectoriesIn: aParamsDictionary [
+	"Reject (-32602) additionalDirectories the agent cannot accept, before sending session/new or
+	session/resume: they must be an array, and the agent must advertise session.additionalDirectories
+	unless it is empty. Whether each path is acceptable is left to the agent."
+
+	| directories |
+	directories := aParamsDictionary at: 'additionalDirectories' ifAbsent: [ nil ].
+	directories ifNil: [ ^ self ].
+	directories isArray ifFalse: [
+		^ (ACP2RequestError invalidParams: 'Additional directories must be an array') signal ].
+	(directories isEmpty or: [ self agentCapabilities isAdditionalDirectoriesSupported ]) ifFalse: [
+		^ (ACP2RequestError invalidParams:
+			   'Additional directories not advertised by the agent') signal ]
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> validateForSessionRequest: aParamsDictionary [
+	"Reject (-32602) params the agent cannot accept, before sending session/new or session/resume."
+
+	self validateSystemPromptIn: aParamsDictionary.
+	self validateMcpServersIn: aParamsDictionary.
+	self validateAdditionalDirectoriesIn: aParamsDictionary
+]
+
+{ #category : 'private' }
 ACP2ClientConnection >> validateMcpServer: aServerDictionary seenNames: aSet [
 	"Signal for a name already in aSet or an unadvertised transport; otherwise remember the name."
 
@@ -446,7 +470,7 @@ ACP2ClientConnection >> validateMcpServersIn: aParamsDictionary [
 	| servers seenNames |
 	servers := aParamsDictionary at: 'mcpServers' ifAbsent: [ nil ].
 	servers ifNil: [ ^ self ].
-	(servers isString not and: [ servers isKindOf: SequenceableCollection ]) ifFalse: [
+	servers isArray ifFalse: [
 		^ (ACP2RequestError invalidParams: 'MCP servers must be an array') signal ].
 	seenNames := Set new.
 	servers do: [ :each | self validateMcpServer: each seenNames: seenNames ]

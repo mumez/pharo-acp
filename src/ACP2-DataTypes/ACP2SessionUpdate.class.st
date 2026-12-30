@@ -303,7 +303,9 @@ ACP2SessionUpdate >> isReplayComplete [
 	"The Agent sends replay_complete exactly once per session/resume with a replayFrom cursor,
 	after the replayed history and before the response, even for an empty replay; never when
 	replayFrom is omitted. A resume that ends without it and without a successful response
-	delivered a truncated replay."
+	delivered a truncated replay.
+	The Agent holds live updates back from receiving the request until this marker. When the session
+	was already active on the connection, a live update sent before that can still arrive before it."
 
 	^ self sessionUpdate = 'replay_complete'
 ]

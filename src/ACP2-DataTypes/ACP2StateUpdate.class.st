@@ -17,7 +17,7 @@ Public API:
 - stopReason - the stop reason string; nil unless idle, and nil when omitted, null, or malformed
 - isError - whether the idle transition ended with stopReason error
 - error / errorCode / errorMessage - the JSON-RPC style error object of an error stop reason (nil when not given)
-- background - the background work (empty when absent or null)
+- background - the background work (empty when absent or null). An item missing from it has not necessarily ended: the agent leaves an item out while foreground work waits for it, and reports the outcome of ended work separately
 
 Implementation Points:
 - error stays a plain Dictionary because ACP2-DataTypes does not depend on ACP2-Protocol (ACP2RequestError)
