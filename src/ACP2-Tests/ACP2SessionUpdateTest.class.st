@@ -111,13 +111,13 @@ ACP2SessionUpdateTest >> testConfigOptionUpdate [
 	update := ACP2SessionUpdate fromDictionary: {
 		          ('sessionUpdate' -> 'config_option_update').
 		          ('configOptions' -> {
-			           { ('id' -> 'mode'). ('name' -> 'Session Mode'). ('description' -> 'desc1'). ('category' -> Dictionary new) } asDictionary.
-			           { ('id' -> 'model'). ('name' -> 'Model'). ('description' -> 'desc2'). ('category' -> Dictionary new) } asDictionary }) }
+			           { ('configId' -> 'mode'). ('name' -> 'Session Mode'). ('description' -> 'desc1'). ('category' -> Dictionary new) } asDictionary.
+			           { ('configId' -> 'model'). ('name' -> 'Model'). ('description' -> 'desc2'). ('category' -> Dictionary new) } asDictionary }) }
 		          asDictionary.
 	self assert: update isConfigOptionUpdate.
 	opts := update configOptions.
 	self assert: opts size equals: 2.
-	self assert: opts first id equals: 'mode'.
+	self assert: opts first configId equals: 'mode'.
 	self assert: opts first name equals: 'Session Mode'
 ]
 

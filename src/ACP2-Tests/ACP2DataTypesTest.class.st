@@ -232,7 +232,7 @@ ACP2DataTypesTest >> testLoadSessionResponseFromDictionary [
 	resp := ACP2SessionSetupResponse fromDictionary: {
 		        ('configOptions' -> {
 			         {
-				         ('id' -> 'mode').
+				         ('configId' -> 'mode').
 				         ('name' -> 'Mode').
 				         ('type' -> 'select').
 				         ('currentValue' -> 'ask').
@@ -243,7 +243,7 @@ ACP2DataTypesTest >> testLoadSessionResponseFromDictionary [
 			         { ('modelId' -> 'model-1'). ('name' -> 'Model 1') } asDictionary } asOrderedCollection) } asDictionary.
 	self assert: resp configOptions size equals: 1.
 	self assert: resp configOptions first class equals: ACP2ConfigOption.
-	self assert: resp configOptions first id equals: 'mode'.
+	self assert: resp configOptions first configId equals: 'mode'.
 	self assert: resp modes size equals: 1.
 	self assert: resp modes first class equals: ACP2SessionMode.
 	self assert: resp modes first id equals: 'ask'.
@@ -821,11 +821,11 @@ ACP2DataTypesTest >> testConfigOptionBooleanFromDictionary [
 
 	| opt |
 	opt := ACP2ConfigOption fromDictionary: {
-		       ('id' -> 'autoApprove').
+		       ('configId' -> 'autoApprove').
 		       ('name' -> 'Auto Approve').
 		       ('type' -> 'boolean').
 		       ('currentValue' -> true) } asDictionary.
-	self assert: opt id equals: 'autoApprove'.
+	self assert: opt configId equals: 'autoApprove'.
 	self assert: opt name equals: 'Auto Approve'.
 	self assert: opt type equals: 'boolean'.
 	self assert: opt currentValue equals: true.
@@ -838,7 +838,7 @@ ACP2DataTypesTest >> testConfigOptionSelectFromDictionary [
 
 	| opt options |
 	opt := ACP2ConfigOption fromDictionary: {
-		       ('id' -> 'model').
+		       ('configId' -> 'model').
 		       ('name' -> 'Model').
 		       ('type' -> 'select').
 		       ('currentValue' -> 'claude-3').
@@ -846,7 +846,7 @@ ACP2DataTypesTest >> testConfigOptionSelectFromDictionary [
 			        { ('value' -> 'claude-3'). ('name' -> 'Claude 3') } asDictionary.
 			        { ('value' -> 'claude-4'). ('name' -> 'Claude 4') } asDictionary }
 			        asOrderedCollection) } asDictionary.
-	self assert: opt id equals: 'model'.
+	self assert: opt configId equals: 'model'.
 	self assert: opt type equals: 'select'.
 	self assert: opt currentValue equals: 'claude-3'.
 	self assert: opt isSelect.
@@ -862,13 +862,13 @@ ACP2DataTypesTest >> testConfigOptionSelectWithGroupsFromDictionary [
 
 	| opt groups |
 	opt := ACP2ConfigOption fromDictionary: {
-		       ('id' -> 'theme').
+		       ('configId' -> 'theme').
 		       ('name' -> 'Theme').
 		       ('type' -> 'select').
 		       ('currentValue' -> 'dark').
 		       ('options' -> {
 			        {
-				        ('group' -> 'basic').
+				        ('groupId' -> 'basic').
 				        ('name' -> 'Basic Themes').
 				        ('options' -> {
 					         { ('value' -> 'dark'). ('name' -> 'Dark') } asDictionary.
@@ -878,7 +878,7 @@ ACP2DataTypesTest >> testConfigOptionSelectWithGroupsFromDictionary [
 	groups := opt options.
 	self assert: groups size equals: 1.
 	self assert: groups first class equals: ACP2ConfigSelectGroup.
-	self assert: groups first group equals: 'basic'.
+	self assert: groups first groupId equals: 'basic'.
 	self assert: groups first name equals: 'Basic Themes'.
 	self assert: groups first options size equals: 2.
 	self assert: groups first options first value equals: 'dark'
@@ -889,7 +889,7 @@ ACP2DataTypesTest >> testConfigOptionOptionalFieldsAbsent [
 
 	| opt |
 	opt := ACP2ConfigOption fromDictionary: {
-		       ('id' -> 'flag').
+		       ('configId' -> 'flag').
 		       ('name' -> 'Flag').
 		       ('type' -> 'boolean').
 		       ('currentValue' -> false) } asDictionary.
@@ -903,7 +903,7 @@ ACP2DataTypesTest >> testConfigOptionWithCategoryAndDescription [
 
 	| opt |
 	opt := ACP2ConfigOption fromDictionary: {
-		       ('id' -> 'model').
+		       ('configId' -> 'model').
 		       ('name' -> 'Model').
 		       ('type' -> 'select').
 		       ('currentValue' -> 'opus').
@@ -1050,12 +1050,12 @@ ACP2DataTypesTest >> testSetSessionConfigOptionResponseFromDictionary [
 	| resp |
 	resp := ACP2SetSessionConfigOptionResponse fromDictionary: { ('configOptions' -> {
 			         {
-				         ('id' -> 'model').
+				         ('configId' -> 'model').
 				         ('name' -> 'Model').
 				         ('type' -> 'select').
 				         ('currentValue' -> 'fast') } asDictionary }) } asDictionary.
 	self assert: resp configOptions size equals: 1.
-	self assert: resp configOptions first id equals: 'model'
+	self assert: resp configOptions first configId equals: 'model'
 ]
 
 { #category : 'tests - leaf options' }

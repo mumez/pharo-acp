@@ -2,14 +2,16 @@
 I implement the ACP (Agent Client Protocol) v2 method layer on top of a bidirectional JSON-RPC connection.
 
 Responsibility:
-- I provide typed methods for every ACP v2 client-to-agent request: initialize, newSession, listSessions, resumeSession, closeSession, deleteSession, prompt, cancel, setConfigOption, setSessionTitle, login, logout, authStatus, cancelToolCall, cancelTerminal
+- I provide typed methods for every ACP v2 client-to-agent request: initialize, newSession, listSessions, resumeSession, closeSession, deleteSession, prompt, cancel, setConfigOption, setSessionTitle, querySessionOptions, login, logout, authStatus, cancelToolCall, cancelTerminal
 - I register server-side callback handlers for agent-initiated requests: session updates, permission requests, elicitation, and auth/status_update notifications
 - I send auth/status only when the agent advertises capabilities.auth.status; otherwise (including before initialize) I signal ACP2RequestError invalidParams: without sending anything
 - I remember the client capabilities sent in #initialize:, and reject elicitation requests for modes they do not advertise
 - I reject a systemPrompt on session/new or session/resume that the agent did not advertise (session.systemPrompt and its mode), or whose content is empty or not text-only, before sending it
 - I reject session/set_title when the agent does not advertise session.title, or sessionId or title is missing or not a string, before sending it
 - I reject mcpServers on session/new or session/resume that repeat a server name, or use a stdio or http transport the agent did not advertise (session.mcp), before sending them; custom transports and command paths are left to the agent
-- I reject additionalDirectories on session/new or session/resume that are not an array, or are not empty although the agent did not advertise session.additionalDirectories, before sending them; the paths are left to the agent
+- I reject additionalDirectories on session/new, session/resume or session/options that are not an array, or are not empty although the agent did not advertise session.additionalDirectories, before sending them; the paths are left to the agent
+- I reject initial configOptions on session/new or session/resume, even an empty array, when the agent did not advertise session.options, and configOptions that are not an array, whose elements are not objects with string configId and type and a value key, or that repeat a configId, before sending them; unknown ids, unsupported types and values are left to the agent
+- I send session/options only when the agent advertises session.options; cwd and sessionId are left to the agent
 - I translate raw Dictionary results into typed ACP2DataTypes response objects
 - I track, per sessionId, which tool calls and terminals currently advertise capabilities.cancel (and each subagent's capabilities) from session/update notifications, and reject tool_call/cancel or terminal/cancel for an item that does not, before sending it
 
@@ -31,6 +33,7 @@ Public API and Key Messages:
 - #authStatus / #authStatus: - ask the agent whether the user is signed in (auth/status) and answer an ACP2AuthStatus; #authStatus: takes params with only _meta
 - #setSessionTitle: / #setSessionTitleBy: - rename a session, open on this connection or not (e.g. found with session/list); answers ACP2SetSessionTitleResponse holding the agent's normalized title. Signals ACP2RequestError (invalidParams) without sending unless the agent advertises session.title and sessionId and title are strings; blank titles are sent as is. Never touches the tracked session state
 - #setConfigOption: / #setConfigOptionBy: - change a session config option; returns the agent's complete updated option list
+- #querySessionOptions: / #querySessionOptionsBy: - answer the config options a new session (no sessionId) or a resumed one would have, as ACP2SessionOptionsResponse, without setting up a session. The session need not be open on this connection, and the tracked session state is never touched. Signals ACP2RequestError (invalidParams) without sending unless the agent advertises session.options. Not retried automatically
 - #cancelToolCall: / #cancelToolCallBy: - cancel one tool call; signals ACP2RequestError (invalidParams) without sending unless the tool call currently advertises capabilities.cancel
 - #cancelTerminal: / #cancelTerminalBy: - stop the process of one terminal; signals ACP2RequestError (invalidParams) without sending unless the terminal currently advertises capabilities.cancel
 - #canCancelToolCall:inSession: / #canCancelTerminal:inSession: / #canCancelSubagent:inSession: / #subagentCapabilitiesAt:inSession: - query the tracked session state
@@ -330,6 +333,29 @@ ACP2ClientConnection >> promptBy: aBlock [
 ]
 
 { #category : 'api' }
+ACP2ClientConnection >> querySessionOptions: aParamsOrDictionary [
+	"Ask the agent which config options a session would have (session/options) and answer an
+	ACP2SessionOptionsResponse: a snapshot, which the setup response overrides. Without sessionId, for a
+	new session; with one, for session/resume with the same cwd and additionalDirectories. The session need
+	not be open on this connection. Signal ACP2RequestError invalidParams: without sending anything unless the
+	agent advertises session.options and additionalDirectories pass #validateAdditionalDirectoriesIn:.
+	The agent may start processes to answer, so do not call this periodically."
+
+	| request result |
+	self ensureOptionsSupported.
+	request := ACP2Request querySessionOptions: aParamsOrDictionary.
+	self validateAdditionalDirectoriesIn: request params.
+	result := self connection sendRequest: request method params: request params.
+	^ ACP2SessionOptionsResponse fromDictionary: result
+]
+
+{ #category : 'api - builder' }
+ACP2ClientConnection >> querySessionOptionsBy: aBlock [
+
+	^ self querySessionOptions: (ACP2SessionOptionsParams buildBy: aBlock)
+]
+
+{ #category : 'api' }
 ACP2ClientConnection >> resumeSession: aParamsOrDictionary [
 
 	| request result |
@@ -418,8 +444,8 @@ ACP2ClientConnection >> ensureAuthStatusSupported [
 
 { #category : 'private' }
 ACP2ClientConnection >> validateAdditionalDirectoriesIn: aParamsDictionary [
-	"Reject (-32602) additionalDirectories the agent cannot accept, before sending session/new or
-	session/resume: they must be an array, and the agent must advertise session.additionalDirectories
+	"Reject (-32602) additionalDirectories the agent cannot accept, before sending session/new,
+	session/resume or session/options: they must be an array, and the agent must advertise session.additionalDirectories
 	unless it is empty. Whether each path is acceptable is left to the agent."
 
 	| directories |
@@ -433,12 +459,71 @@ ACP2ClientConnection >> validateAdditionalDirectoriesIn: aParamsDictionary [
 ]
 
 { #category : 'private' }
+ACP2ClientConnection >> ensureOptionsSupported [
+	"Clients MUST NOT send session/options unless the agent advertised session.options (nothing is advertised before initialize)."
+
+	self agentCapabilities isOptionsSupported ifTrue: [ ^ self ].
+	(ACP2RequestError invalidParams: 'Session options not advertised by the agent') signal
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> validateConfigOption: anOptionDictionary seenIds: aSet [
+	"Signal for an element that is not an object with string configId and type and a value key,
+	or whose configId is already in aSet; otherwise remember the configId."
+
+	| configId |
+	anOptionDictionary isDictionary ifFalse: [
+		^ self signalInvalidConfigOption: 'must be an object' ].
+	configId := anOptionDictionary at: 'configId' ifAbsent: [ nil ].
+	configId isString ifFalse: [
+		^ self signalInvalidConfigOption: 'configId must be a string' ].
+	(anOptionDictionary at: 'type' ifAbsent: [ nil ]) isString ifFalse: [
+		^ self signalInvalidConfigOption: 'type must be a string' ].
+	(anOptionDictionary includesKey: 'value') ifFalse: [
+		^ self signalInvalidConfigOption: 'value is required' ].
+	(aSet includes: configId) ifTrue: [
+		^ (ACP2RequestError
+			   invalidParams: 'Duplicate session config option ' , configId
+			   data: { ('configId' -> configId) } asDictionary) signal ].
+	aSet add: configId
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> signalInvalidConfigOption: aProblemString [
+	"Signal invalidParams for a malformed session config option, e.g. 'value is required'."
+
+	^ (ACP2RequestError invalidParams: 'Session config option ' , aProblemString) signal
+]
+
+{ #category : 'private' }
+ACP2ClientConnection >> validateConfigOptionsIn: aParamsDictionary [
+	"Reject (-32602) initial configOptions the agent cannot accept, before sending session/new or session/resume:
+	the agent must advertise session.options (even for an empty array, as the field itself must not be sent),
+	the value must be an array, each element an object with string configId and type and a value key, and
+	configIds must be unique. Unknown ids, unsupported types and mismatched values are left to the agent.
+	A Dictionary argument is sent as it is, so its elements must be Dictionaries (as for mcpServers);
+	an ACP2InitialConfigOption element is converted only when it comes in a params object."
+
+	| options seenIds |
+	(aParamsDictionary includesKey: 'configOptions') ifFalse: [ ^ self ].
+	self agentCapabilities isOptionsSupported ifFalse: [
+		^ (ACP2RequestError invalidParams: 'Session config options not advertised by the agent')
+			  signal ].
+	options := aParamsDictionary at: 'configOptions'.
+	options isArray ifFalse: [
+		^ (ACP2RequestError invalidParams: 'Session config options must be an array') signal ].
+	seenIds := Set new.
+	options do: [ :each | self validateConfigOption: each seenIds: seenIds ]
+]
+
+{ #category : 'private' }
 ACP2ClientConnection >> validateForSessionRequest: aParamsDictionary [
 	"Reject (-32602) params the agent cannot accept, before sending session/new or session/resume."
 
 	self validateSystemPromptIn: aParamsDictionary.
 	self validateMcpServersIn: aParamsDictionary.
-	self validateAdditionalDirectoriesIn: aParamsDictionary
+	self validateAdditionalDirectoriesIn: aParamsDictionary.
+	self validateConfigOptionsIn: aParamsDictionary
 ]
 
 { #category : 'private' }

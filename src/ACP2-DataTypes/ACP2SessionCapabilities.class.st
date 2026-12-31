@@ -5,7 +5,8 @@ Responsibility:
 - My presence (even as {}) means the agent supports the baseline session methods:
   session/new, session/list, session/resume, session/close, session/prompt, session/cancel, session/update
 - I decode the optional extensions: prompt content types, MCP transports, session/delete,
-  client-set titles (session/set_title), additionalDirectories, and client-provided systemPrompt
+  client-set titles (session/set_title), additionalDirectories, client-provided systemPrompt,
+  and session options (session/options and the initial configOptions of session/new and session/resume)
 
 Collaborators:
 - ACP2AgentCapabilities: holds me under 'session'
@@ -14,9 +15,9 @@ Collaborators:
 
 Public API:
 - prompt / mcp / systemPrompt - typed sub-capabilities, or nil when not advertised
-- delete / title / additionalDirectories - raw capability dictionaries, or nil
-- isDeleteSupported / isTitleSupported / isAdditionalDirectoriesSupported - whether an extension is advertised
-- enableDelete / enableTitle / enableAdditionalDirectories, prompt: / mcp: / systemPrompt: - build capabilities
+- delete / title / additionalDirectories / options - raw capability dictionaries, or nil
+- isDeleteSupported / isTitleSupported / isAdditionalDirectoriesSupported / isOptionsSupported - whether an extension is advertised
+- enableDelete / enableTitle / enableAdditionalDirectories / enableOptions, prompt: / mcp: / systemPrompt: - build capabilities
 
 Implementation Points:
 - Sub-capabilities are presence-based: nil means not advertised, {} means advertised.
@@ -140,4 +141,23 @@ ACP2SessionCapabilities >> isTitleSupported [
 ACP2SessionCapabilities >> title [
 
 	^ self rawValues at: 'title' ifAbsent: []
+]
+
+{ #category : 'actions' }
+ACP2SessionCapabilities >> enableOptions [
+
+	self rawValues at: 'options' put: Dictionary new
+]
+
+{ #category : 'testing' }
+ACP2SessionCapabilities >> isOptionsSupported [
+	"Whether the agent supports session/options and initial configOptions on session/new and session/resume."
+
+	^ self options notNil
+]
+
+{ #category : 'accessing' }
+ACP2SessionCapabilities >> options [
+
+	^ self rawValues at: 'options' ifAbsent: []
 ]

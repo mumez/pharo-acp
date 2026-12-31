@@ -69,10 +69,7 @@ ACP2SmokeTest >> testFullProtocolFlow [
 	client connect.
 
 	"Step 1: Initialize"
-	initResult := client initializeBy: [ :params |
-		params info
-			name: 'pharo-acp-smoke-test';
-			version: '1.0.0' ].
+	initResult := self initializeClient.
 	self assert: initResult protocolVersion equals: 2.
 	self assert: initResult capabilities isSessionSupported.
 
@@ -98,6 +95,58 @@ ACP2SmokeTest >> testFullProtocolFlow [
 	"Verify we received the streamed updates for this turn"
 	self assert: (handler updates anySatisfy: [ :each | each isUserMessage ]).
 	self assert: (handler updates anySatisfy: [ :each | each isAgentMessage ])
+]
+
+{ #category : 'tests' }
+ACP2SmokeTest >> testSessionOptions [
+	"Query the options of a new session with session/options, then start a session with an
+	initial value: the dual-version-agent.ts v2 example offers one boolean option, 'brief'."
+
+	self class agentPath ifNil: [
+		^ self skip: 'Agent path not set. Please set ACP2SmokeTest class variable AgentPath to the path of dual-version-agent.ts.'
+	].
+	client connect.
+	self assert: self initializeClient capabilities isOptionsSupported.
+	self assertQueriedBriefOptionIsFalse.
+	self assertNewSessionStartsWithBriefTrue
+]
+
+{ #category : 'private' }
+ACP2SmokeTest >> assertNewSessionStartsWithBriefTrue [
+	"session/new with brief set to true from the start."
+
+	| sessionResult brief |
+	sessionResult := client newSessionBy: [ :params |
+		params cwd: FileSystem workingDirectory fullName.
+		params addConfigOptionBy: [ :option |
+			option configId: 'brief'.
+			option booleanValue: true ] ].
+	self assert: sessionResult sessionId notNil.
+	brief := sessionResult configOptionAt: 'brief'.
+	self assert: brief notNil.
+	self assert: brief currentValue equals: true
+]
+
+{ #category : 'private' }
+ACP2SmokeTest >> assertQueriedBriefOptionIsFalse [
+	"session/options, without a session, offers the boolean brief option set to false."
+
+	| options brief |
+	options := client querySessionOptionsBy: [ :params |
+		params cwd: FileSystem workingDirectory fullName ].
+	brief := options configOptionAt: 'brief'.
+	self assert: brief notNil.
+	self assert: brief isBoolean.
+	self assert: brief currentValue equals: false
+]
+
+{ #category : 'private' }
+ACP2SmokeTest >> initializeClient [
+
+	^ client initializeBy: [ :params |
+		params info
+			name: 'pharo-acp-smoke-test';
+			version: '1.0.0' ]
 ]
 
 { #category : 'private' }

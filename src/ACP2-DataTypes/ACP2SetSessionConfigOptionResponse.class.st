@@ -11,6 +11,7 @@ Collaborators:
 
 Public API:
 - configOptions - the updated options as ACP2ConfigOption instances
+- configOptionAt: - the updated option with a given configId, or nil
 "
 Class {
 	#name : 'ACP2SetSessionConfigOptionResponse',
@@ -23,4 +24,11 @@ Class {
 ACP2SetSessionConfigOptionResponse >> configOptions [
 
 	^ self valuesAt: 'configOptions' typed: ACP2ConfigOption in: self rawValues
+]
+
+{ #category : 'accessing' }
+ACP2SetSessionConfigOptionResponse >> configOptionAt: aConfigId [
+	"Answer the updated ACP2ConfigOption whose configId is aConfigId, or nil."
+
+	^ self configOptionAt: aConfigId in: self configOptions
 ]

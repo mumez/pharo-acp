@@ -9,14 +9,14 @@ Collaborators:
 - ACP2InitializeResponse: holds me under 'capabilities'
 - ACP2SessionCapabilities: the session capabilities and their extensions
 - ACP2AgentAuthCapabilities: authentication-related capabilities (auth.status)
-- ACP2ClientConnection: asks me before sending capability-gated requests (e.g. systemPrompt, auth/status)
+- ACP2ClientConnection: asks me before sending capability-gated requests (e.g. systemPrompt, auth/status, session/options)
 - ACP2Values: my superclass
 
 Public API:
 - session / auth - typed sub-capabilities, or nil when not advertised
 - isSessionSupported - session present: session/new, list, resume, close, prompt, cancel, update are supported
 - isListSupported / isResumeSupported / isCloseSupported - same as isSessionSupported (baseline methods)
-- isDeleteSupported / isTitleSupported / isAdditionalDirectoriesSupported / isSystemPromptSupported / isSystemPromptOverrideSupported
+- isDeleteSupported / isTitleSupported / isAdditionalDirectoriesSupported / isOptionsSupported / isSystemPromptSupported / isSystemPromptOverrideSupported
 - isImagePromptSupported / isAudioPromptSupported / isEmbeddedContextPromptSupported
 - isStdioMcpServersSupported / isHttpMcpServersSupported
 - isAuthStatusSupported - auth.status present: auth/status may be sent and auth/status_update may arrive
@@ -194,4 +194,12 @@ ACP2AgentCapabilities >> isTitleSupported [
 	(session/list, session_info_update) whether or not they advertise this."
 
 	^ self session notNil and: [ self session isTitleSupported ]
+]
+
+{ #category : 'testing' }
+ACP2AgentCapabilities >> isOptionsSupported [
+	"Whether the client may send session/options and put configOptions in session/new and session/resume
+	(session.options). Clients MUST NOT do either unless it is advertised."
+
+	^ self session notNil and: [ self session isOptionsSupported ]
 ]

@@ -21,6 +21,7 @@ Public API and Key Messages:
 - #cancel: / #cancelBy: - cancel the current prompt
 - #setConfigOption: / #setConfigOptionBy: - change a session config option
 - #setSessionTitle: / #setSessionTitleBy: - rename a session (it need not be the active one); answers ACP2SetSessionTitleResponse holding the agent's normalized title. Requires #connect first. Rejected with ACP2RequestError (invalidParams) before sending unless the agent advertises session.title and sessionId and title are strings
+- #querySessionOptions: / #querySessionOptionsBy: - answer the config options a new or resumed session would have (session/options) as ACP2SessionOptionsResponse, without setting up a session. Requires #connect first. Rejected with ACP2RequestError (invalidParams) before sending unless the agent advertises session.options
 - #login: / #loginBy: - authenticate with an advertised auth method
 - #authStatus / #authStatus: - answer the agent's ACP2AuthStatus (auth/status); rejected with ACP2RequestError (invalidParams) before sending unless the agent advertises auth.status
 - #cancelToolCall: / #cancelToolCallBy: / #cancelTerminal: / #cancelTerminalBy: - cancel one tool call or terminal; rejected with ACP2RequestError (invalidParams) before sending unless it currently advertises capabilities.cancel
@@ -288,6 +289,18 @@ ACP2Client >> prompt: aParamsOrDictionary [
 ACP2Client >> promptBy: aBlock [
 
 	^ self clientConnection promptBy: aBlock
+]
+
+{ #category : 'api' }
+ACP2Client >> querySessionOptions: aParamsOrDictionary [
+
+	^ self clientConnection querySessionOptions: aParamsOrDictionary
+]
+
+{ #category : 'api - builder' }
+ACP2Client >> querySessionOptionsBy: aBlock [
+
+	^ self clientConnection querySessionOptionsBy: aBlock
 ]
 
 { #category : 'api' }
